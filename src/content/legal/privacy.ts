@@ -9,7 +9,7 @@ export const privacyPolicy: LegalDocument = {
   title: "AQVIK - Privacy Policy",
   summary: "What AQVIK collects, why, who sees it, how long it is kept, and your rights.",
   /** Privacy only; Terms and Delete Account keep siteConfig.legal.updated. */
-  updated: "2026-10-06",
+  updated: "2026-12-09",
   sections: [
     {
       id: "who-we-are",
@@ -374,7 +374,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `Grievance Officer: the AQVIK founder. Email: support@aqvik.com.`,
+          text: `Grievance Officer: Prakash Raj, founder of AQVIK. Email: support@aqvik.com.`,
         },
         {
           type: "paragraph",

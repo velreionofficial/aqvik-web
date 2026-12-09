@@ -1,4 +1,3 @@
-import { siteConfig } from "@/content/site";
 import type { LegalDocument, LegalSection } from "@/content/legal/types";
 
 /**
@@ -185,7 +184,7 @@ const sections: readonly LegalSection[] = [
     id: "governing-law",
     heading: "21. Governing law and disputes",
     blocks: [
-      p(`These Terms are governed by the laws of India. The courts at India have exclusive jurisdiction. Before starting proceedings, please write to our Grievance Officer — most issues are resolved faster that way.`),
+      p(`These Terms are governed by the laws of India. The courts at Jehanabad, Bihar have exclusive jurisdiction. Before starting proceedings, please write to our Grievance Officer — most issues are resolved faster that way.`),
     ],
   },
   {
@@ -199,7 +198,7 @@ const sections: readonly LegalSection[] = [
     id: "contact",
     heading: "23. Contact",
     blocks: [
-      p(`Questions about these Terms: support@aqvik.com. Grievance Officer: support@aqvik.com.`),
+      p(`Questions about these Terms: support@aqvik.com. Grievance Officer: Prakash Raj, support@aqvik.com.`),
     ],
   },
 ];
@@ -207,6 +206,7 @@ const sections: readonly LegalSection[] = [
 export const termsAndConditions: LegalDocument = {
   title: "AQVIK - Terms & Conditions",
   summary: `The agreement between you and AQVIK - including what AQVIK is not, and how agreements between users work.`,
-  updated: siteConfig.legal.updated,
+  /** Terms changed on 9 Dec 2026 (grievance officer, Jehanabad courts); Delete Account keeps siteConfig.legal.updated. */
+  updated: "2026-12-09",
   sections,
 };
