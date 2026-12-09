@@ -6,10 +6,10 @@ export type NavItem = {
 export const siteConfig = {
   name: "AQVIK",
   tagline: "One record for your money, and the money between friends",
-  /** Homepage <title>, from the homepage brief. */
-  homeTitle: "AQVIK — Shared money, budgets and bills, in one honest record",
+  /** Homepage <title>: what people search for first (tools, IPO), then the app. Updated 9 Dec 2026. */
+  homeTitle: "AQVIK — Free EMI, Tax & GST Calculators, IPO Calendar and a Money App for India",
   description:
-    "AQVIK is a personal finance app for India. Lend and borrow with friends on one shared record you both confirm, split group expenses, get reminded before bills are due, and ask an AI assistant about your own money. Free during beta.",
+    "Free EMI, income tax and GST calculators, GST invoice and rent receipt makers, an IPO calendar explained from the RHP, and a free book on online scams. Plus AQVIK, a personal finance app for India, free during beta.",
   /** Footer line, from the homepage brief. */
   footerLine: "AQVIK — Understand your money. Shape your tomorrow.",
   /** Open Graph and Twitter card title. */
@@ -44,13 +44,11 @@ export const siteConfig = {
 } as const;
 
 export const primaryNav: readonly NavItem[] = [
-  { label: "Shared money", href: "/#shared-money" },
-  { label: "Features", href: "/#features" },
-  { label: "Trust", href: "/#trust" },
-  { label: "Roadmap", href: "/#roadmap" },
-  { label: "FAQ", href: "/#faq" },
   { label: "Tools", href: "/tools" },
   { label: "IPO calendar", href: "/ipo" },
+  { label: "Free book", href: "/books/digital-thug-life" },
+  { label: "The app", href: "/#app" },
+  { label: "FAQ", href: "/#faq" },
   { label: "Contact", href: "/contact" },
 ] as const;
 

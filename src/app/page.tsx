@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HomeHub } from "@/components/sections/home-hub";
 import { Hero } from "@/components/sections/hero";
 import { ProofStrip } from "@/components/sections/proof-strip";
 import { SharedMoney } from "@/components/sections/shared-money";
@@ -30,10 +31,14 @@ const faqStructuredData = {
   })),
 };
 
-/** Section order from the homepage brief (24 September 2026). */
+/** IPO statuses on the hub depend on today's date in India, so the page is rebuilt every hour. */
+export const revalidate = 3600;
+
+/** Hub first (9 Dec 2026): tools, IPO calendar and the book; then the app, in the order of the 24 Sep 2026 brief. */
 export default function HomePage() {
   return (
     <>
+      <HomeHub />
       <Hero />
       <ProofStrip />
       <SharedMoney />

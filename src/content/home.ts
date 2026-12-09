@@ -18,28 +18,61 @@ import {
 
 export type TitledText = { title: string; description: string };
 
+/**
+ * The top of the homepage (9 December 2026): what people come to aqvik.com for —
+ * the free tools, the IPO calendar and the free book — before the app. Facts only:
+ * the IPO strip shows dates and price bands, never a "hot" pick.
+ */
+export const hub = {
+  eyebrow: "Free · No sign-up · Built in India",
+  headline: "Money tools, IPO facts and scam stories. Free.",
+  subheadline:
+    "Calculators and bill makers that run in your browser, an IPO calendar explained from the official documents, and a free book on real online scams — in English, Hinglish and हिंदी.",
+  cards: {
+    tools: {
+      tag: "Free tools",
+      title: "Calculators & bill makers",
+      line: "EMI, SIP, income tax, GST invoice, rent receipt and more. Nothing you type leaves your device.",
+      cta: "See all tools",
+      href: "/tools",
+    },
+    ipo: {
+      tag: "IPO calendar",
+      title: "IPOs, explained from the RHP",
+      line: "Dates, price band, lot size and the company's own numbers. No tips, no GMP.",
+      cta: "Open the IPO calendar",
+      href: "/ipo",
+    },
+    book: {
+      tag: "Free book",
+      title: "Digital Thug Life · Season 1",
+      line: "Asli online scam se prerit kahaniyan — Hinglish aur हिंदी mein.",
+      cta: "Start reading",
+      href: "/books/digital-thug-life",
+      cover: "/books/digital-thug-life/cover.webp",
+    },
+  },
+  popularLabel: "Popular tools",
+  /** Slugs from tool-groups.ts, in the order shown. */
+  popular: [
+    "emi-calculator",
+    "income-tax-calculator",
+    "gst-invoice-generator",
+    "sip-calculator",
+    "bank-statement-analyzer",
+    "gst-calculator",
+    "rent-receipt",
+    "fd-calculator",
+  ],
+  ipoLabel: "IPOs this week",
+  ipoEmpty: "No IPO is open or upcoming on our calendar right now.",
+  ipoAll: "All IPOs",
+  bookLabel: "From the book",
+  bookAll: "All 10 cases",
+} as const;
+
 export const hero = {
-  /** Link to the free tools, shown above the headline. */
-  toolsLink: {
-    tag: "Free",
-    label: "Tools for your work: GST invoice, EMI, FD & more",
-    href: "/tools",
-  },
-  /** Link to the IPO calendar, shown under the tools link. Facts only; never names a "hot" IPO. */
-  ipoLink: {
-    tag: "IPO",
-    label: "IPO calendar: dates, lot size & financials explained",
-    href: "/ipo",
-  },
-  /** The free book, shown as a small cover card under the IPO link. */
-  bookLink: {
-    tag: "Free book",
-    title: "Digital Thug Life · Season 1",
-    label: "Asli online scam se prerit kahaniyan — Hinglish aur हिंदी mein",
-    href: "/books/digital-thug-life",
-    cover: "/books/digital-thug-life/cover.webp",
-  },
-  eyebrow: "Personal finance · Built in India",
+  eyebrow: "The AQVIK app · Personal finance",
   headline: "Know where you stand. Plan where you're going.",
   subheadline:
     "From daily spending to bills, savings and money between friends — AQVIK helps you understand your financial health and build a better month, one step at a time.",
