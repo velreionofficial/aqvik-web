@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/layout/container";
@@ -9,7 +9,7 @@ import { joinBetaHref, siteConfig } from "@/content/site";
 
 export function Hero() {
   return (
-    <section id="app" aria-labelledby="hero-heading" className="relative scroll-mt-20 overflow-hidden border-t border-hairline">
+    <section id="app" aria-labelledby="hero-heading" className="relative scroll-mt-28 overflow-hidden">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 hero-wash" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid-fade" />
 
@@ -18,16 +18,25 @@ export function Hero() {
           <div>
             <p className="eyebrow">{hero.eyebrow}</p>
 
-            <h2
+            <h1
               id="hero-heading"
-              className="mt-6 max-w-[15ch] text-[2.125rem] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-[2.75rem] lg:text-[3.25rem]"
+              className="mt-6 max-w-[15ch] text-[2.375rem] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-5xl lg:text-[3.875rem]"
             >
               {hero.headline}
-            </h2>
+            </h1>
 
             <p className="mt-7 max-w-measure text-[1.0625rem] leading-relaxed text-muted sm:text-lg">
               {hero.subheadline}
             </p>
+
+            <ul className="mt-7 space-y-3">
+              {hero.does.map((line) => (
+                <li key={line} className="flex items-start gap-3 text-[0.9375rem] leading-relaxed text-foreground sm:text-base">
+                  <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
+                  {line}
+                </li>
+              ))}
+            </ul>
 
             <div className="mt-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
               <Button asChild size="lg" className="w-full sm:w-auto">
@@ -54,6 +63,7 @@ export function Hero() {
           <PhoneFrame
             src={hero.screen.src}
             alt={hero.screen.alt}
+            priority
             sizes="(max-width: 1024px) 72vw, 22rem"
             className="max-w-[17rem] sm:max-w-[19rem] lg:max-w-none"
           />

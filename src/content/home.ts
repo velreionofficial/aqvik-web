@@ -18,42 +18,18 @@ import {
 
 export type TitledText = { title: string; description: string };
 
-/**
- * The top of the homepage (9 December 2026): what people come to aqvik.com for —
- * the free tools, the IPO calendar and the free book — before the app. Facts only:
- * the IPO strip shows dates and price bands, never a "hot" pick.
- */
-export const hub = {
-  headline: "EMI, tax, GST aur IPO — sab ka hisaab, free.",
-  subheadline:
-    "Calculators and bill makers that run on your phone, IPOs explained from the official documents, and a free book on real online scams. No sign-up, nothing to install.",
-  trust: ["Nothing you type leaves your device", "IPO facts from SEBI-filed documents", "No ads, no tips, no GMP"],
-  popularLabel: "Popular right now",
-  /** Slugs from tool-groups.ts, in the order shown. */
-  popular: [
-    "income-tax-calculator",
-    "gst-invoice-generator",
-    "sip-calculator",
-    "bank-statement-analyzer",
-    "gst-calculator",
-    "rent-receipt",
-  ],
-  ipoTitle: "IPO calendar",
-  ipoLine: "Dates, price band and lot size, checked against the company's red herring prospectus.",
-  ipoEmpty: "No IPO is open or upcoming on our calendar right now.",
-  ipoAll: "All IPOs",
-  bookTitle: "Digital Thug Life",
-  bookLine: "Asli online scam se prerit 10 kahaniyan — Hinglish aur हिंदी mein. Padho, aur agla shikaar banne se bacho.",
-  bookCover: "/books/digital-thug-life/cover.webp",
-  bookAll: "All 10 cases",
-  bookRead: "Start with case 1",
-} as const;
-
 export const hero = {
-  eyebrow: "The AQVIK app · Personal finance",
+  eyebrow: "Personal finance app · Built in India",
   headline: "Know where you stand. Plan where you're going.",
   subheadline:
     "From daily spending to bills, savings and money between friends — AQVIK helps you understand your financial health and build a better month, one step at a time.",
+  /** What the app does, in four lines; each matches a feature listed further down the page. */
+  does: [
+    "Record income and expenses, and see where the month went",
+    "Lend and borrow with friends on one record you both confirm",
+    "Split group expenses and get reminded before bills are due",
+    "Ask the AI assistant questions about your own money",
+  ],
   primaryCta: "Join the beta",
   secondaryPrefix: "Already a tester?",
   secondaryLink: "Open in Google Play",
