@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  webpack(config) {
+    // exceljs pulls in unzipper, whose S3 reader lazily requires the AWS SDK. The site never
+    // reads from S3 (exceljs runs in the browser on click), so the optional import is stubbed
+    // out instead of installing the SDK just to satisfy the bundler.
+    config.resolve.alias = { ...config.resolve.alias, "@aws-sdk/client-s3": false };
+    return config;
+  },
   async headers() {
     return [
       {
