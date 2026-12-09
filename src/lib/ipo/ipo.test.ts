@@ -204,6 +204,14 @@ test("Risk factors: first ones in RHP order, inside the section, at most 5", () 
   assert.match(errs([30, 31, 32, 33, 34, 35].map(item)), /1 to 5 items/);
 });
 
+test("Risk factors from the abridged prospectus: start page only, no page per item", () => {
+  const listed = { section: { fromPage: 26 }, listedIn: "the abridged prospectus", items: [{ text: "Depends on a few suppliers for key parts" }] };
+  assert.deepEqual(validateIpo(sample({ riskFactors: listed })), []);
+  // Without an end page, items cannot claim page numbers that cannot be checked against the section.
+  assert.match(validateIpo(sample({ riskFactors: { section: { fromPage: 26 }, items: [{ text: "x", rhpPage: 30 }] } })).join(" | "), /needs toPage/);
+  assert.match(validateIpo(sample({ riskFactors: { section: { fromPage: 26 }, items: [{ text: "x" }] } })).join(" | "), /listedIn/);
+});
+
 test("Publishing needs the RHP link; anchors and corrections are checked", () => {
   assert.ok(validateIpo(sample({ documents: undefined })).some((m) => m.includes("documents.rhp")));
   assert.ok(validateIpo(sample({ documents: { rhp: "http://x.in/r.pdf" } })).some((m) => m.includes("https")));

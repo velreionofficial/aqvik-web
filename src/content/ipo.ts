@@ -15,8 +15,8 @@ export const ipoCopy = {
     "This page is for information and education only. AQVIK is not registered with SEBI as an investment adviser or research analyst, and is not connected to, or paid by, the company, its lead managers, the registrar or any broker. Facts on this page come from public documents such as the RHP and exchange notices; AQVIK does not say whether to apply, buy, hold or sell. Dates after the issue closes are tentative until the exchanges confirm them. The RHP is the authoritative document: read it, and check details in your broker app, before you bid. Investing in shares carries risk, including the loss of money.",
   calculatorNote:
     "An illustration only, using the numbers you enter. It is not a forecast of any price and not tax advice. STT, stamp duty, brokerage, exchange charges, surcharge and your own tax situation are not included, so your actual result will differ.",
-  riskFactorsNote: (shown: number, from: number, to: number, listedIn?: string) =>
-    `These are the first ${shown} risk factors in the order ${listedIn ?? "the RHP"} lists them, summarised. They are not all the risks and not AQVIK's assessment. The full "Risk Factors" section is on pages ${from}–${to} of the RHP; read it before deciding.`,
+  riskFactorsNote: (shown: number, from: number, to: number | undefined, listedIn?: string) =>
+    `These are the first ${shown} risk factors in the order ${listedIn ?? "the RHP"} lists them, summarised. They are not all the risks and not AQVIK's assessment. The full "Risk Factors" section ${to === undefined ? `begins on page ${from}` : `is on pages ${from}–${to}`} of the RHP; read it before deciding.`,
   staleNote: (verifiedOn: string) =>
     `Last checked against official sources on ${verifiedOn}. Details can change through an addendum or a revised price band; if anything here differs from the RHP or exchange notices, those are correct.`,
   linksNote: "Links to SEBI, the exchanges and the registrar open their own websites in a new tab. AQVIK does not control those sites and is not responsible for their content.",

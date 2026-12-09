@@ -134,7 +134,8 @@ export type Ipo = {
    * range of the whole "Risk Factors" section so readers are sent to the full list.
    */
   riskFactors?: {
-    section: { fromPage: number; toPage: number };
+    /** toPage is left out when the source used (e.g. the abridged prospectus) gives only where the section begins. */
+    section: { fromPage: number; toPage?: number };
     /** Where the order comes from when it is not the RHP itself, e.g. "the abridged prospectus (pp. 13–14)". */
     listedIn?: string;
     /** rhpPage is optional only when `listedIn` names the document the order comes from. */

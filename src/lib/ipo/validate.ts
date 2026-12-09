@@ -89,7 +89,8 @@ export function validateIpo(ipo: Ipo): string[] {
   const rf = ipo.riskFactors;
   if (rf) {
     const { fromPage, toPage } = rf.section;
-    if (!(Number.isInteger(fromPage) && fromPage > 0 && toPage >= fromPage)) e.push("riskFactors.section must be the RHP page range of the whole Risk Factors section");
+    if (!(Number.isInteger(fromPage) && fromPage > 0 && (toPage === undefined || (Number.isInteger(toPage) && toPage >= fromPage)))) e.push("riskFactors.section must be the RHP page range (or first page) of the whole Risk Factors section");
+    if (toPage === undefined && rf.items.some((r) => r.rhpPage !== undefined)) e.push("riskFactors.section needs toPage when risk factors carry RHP page numbers");
     if (!rf.items.length || rf.items.length > RULES.maxRiskFactors) e.push(`riskFactors: show 1 to ${RULES.maxRiskFactors} items`);
     let prevPage = 0;
     for (const r of rf.items) {
@@ -98,7 +99,7 @@ export function validateIpo(ipo: Ipo): string[] {
         if (!rf.listedIn?.trim()) e.push("a risk factor without an RHP page needs riskFactors.listedIn (the document whose order is used)");
         continue;
       }
-      if (!(r.rhpPage >= fromPage && r.rhpPage <= toPage)) e.push(`risk factor on page ${r.rhpPage} is outside the Risk Factors section (${fromPage}–${toPage})`);
+      if (toPage !== undefined && !(r.rhpPage >= fromPage && r.rhpPage <= toPage)) e.push(`risk factor on page ${r.rhpPage} is outside the Risk Factors section (${fromPage}–${toPage})`);
       if (r.rhpPage < prevPage) e.push("risk factors must be in the order the RHP lists them (the first ones), not picked");
       prevPage = r.rhpPage;
     }
