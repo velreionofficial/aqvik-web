@@ -210,7 +210,18 @@ export function readingOrder(book: Book, lang: BookLang = "hinglish") {
 }
 
 /** Words that change with the language, used by the reader and part pages. */
-export const BOOK_UI: Record<BookLang, { page: string; lesson: string; next: string; prev: string; bookMode: string; scrollMode: string; partOf: (n: number, of: number) => string; allCases: string; caseLabel: string }> = {
-  hinglish: { page: "Page", lesson: "Seekh", next: "Agla page", prev: "Pichhla page", bookMode: "Book", scrollMode: "Scroll", partOf: (n, of) => `Part ${n} of ${of}`, allCases: "Saare cases dekho", caseLabel: "Case" },
-  hindi: { page: "पेज", lesson: "सीख", next: "अगला पेज", prev: "पिछला पेज", bookMode: "किताब", scrollMode: "स्क्रॉल", partOf: (n, of) => `भाग ${n} / ${of}`, allCases: "सारे केस देखो", caseLabel: "केस" },
+export type ListenLabels = { listen: string; pause: string; resume: string; stop: string; speed: string; note: string };
+
+export const BOOK_UI: Record<BookLang, { page: string; lesson: string; next: string; prev: string; bookMode: string; scrollMode: string; partOf: (n: number, of: number) => string; allCases: string; caseLabel: string; voiceLang: string; listen: ListenLabels }> = {
+  hinglish: {
+    page: "Page", lesson: "Seekh", next: "Agla page", prev: "Pichhla page", bookMode: "Book", scrollMode: "Scroll", partOf: (n, of) => `Part ${n} of ${of}`, allCases: "Saare cases dekho", caseLabel: "Case",
+    // Hinglish is Hindi written in Latin letters; an Indian English voice reads it more naturally than a Hindi one
+    voiceLang: "en-IN",
+    listen: { listen: "Suno", pause: "Roko", resume: "Aage suno", stop: "Band karo", speed: "Speed", note: "Awaaz aapke phone ya browser ki hai, isliye free hai." },
+  },
+  hindi: {
+    page: "पेज", lesson: "सीख", next: "अगला पेज", prev: "पिछला पेज", bookMode: "किताब", scrollMode: "स्क्रॉल", partOf: (n, of) => `भाग ${n} / ${of}`, allCases: "सारे केस देखो", caseLabel: "केस",
+    voiceLang: "hi-IN",
+    listen: { listen: "सुनें", pause: "रोकें", resume: "आगे सुनें", stop: "बंद करें", speed: "स्पीड", note: "आवाज़ आपके फ़ोन या ब्राउज़र की है, इसलिए फ़्री है।" },
+  },
 };

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { digitalThugLife } from "../../content/books/index.ts";
-import { imageIds, pageText, parseBook, parseInline } from "./parse.ts";
+import { imageIds, pageSpeech, pageText, parseBook, parseInline } from "./parse.ts";
 
 test("Inline bold, italic and links", () => {
   assert.deepEqual(parseInline("a **b** *c* [d](https://x.in/e)"), [
@@ -114,4 +114,41 @@ test("Hindi and Hinglish cite the same sources, helplines and amounts", () => {
       assert.deepEqual(rupees(hi), rupees(hl), `${p.files.hindi}: rupee amounts differ from Hinglish`);
     }
   }
+});
+
+test("Speech pieces: title first, images skipped, long text split at sentence ends", () => {
+  const long = "Pehla vakya yahan hai. ".repeat(20) + "Aakhri।";
+  const [page] = parseBook(`### Page 1 — Shuruaat
+${long}
+
+:::image c1-x
+alt: x
+:::
+
+- ek baat
+- doosri baat
+`);
+  const pieces = pageSpeech(page!, 120);
+  assert.equal(pieces[0], "Shuruaat");
+  assert.ok(pieces.every((s) => s.length <= 120), "every piece fits the limit");
+  assert.ok(!pieces.some((s) => s.includes("c1-x")), "images are not read out");
+  assert.deepEqual(pieces.slice(-2), ["ek baat", "doosri baat"]);
+  assert.equal(pieces.join(" ").split("Pehla vakya").length - 1, 20, "no sentence is lost or repeated");
+});
+
+test("Speech pieces: a long stretch with no full stop still gets split", () => {
+  const [page] = parseBook(`### Page 1 — X
+${"shabd ".repeat(100)}
+`);
+  const pieces = pageSpeech(page!, 100);
+  assert.ok(pieces.length > 4 && pieces.every((s) => s.length <= 100));
+});
+
+test("Every part of every book gives speech pieces for every page", () => {
+  for (const c of digitalThugLife.cases)
+    for (const p of c.parts)
+      for (const file of Object.values(p.files)) {
+        const pages = parseBook(readFileSync(join(process.cwd(), "src/content/books", file), "utf8"));
+        for (const pg of pages) assert.ok(pageSpeech(pg).length > 1, `${file}: ${pg.title}`);
+      }
 });

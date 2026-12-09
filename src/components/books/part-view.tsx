@@ -6,7 +6,7 @@ import { Blocks } from "@/components/books/book-blocks";
 import { BookReader } from "@/components/books/book-reader";
 import { BOOK_LANGS, BOOK_UI, partHref, readingOrder, type Book, type BookCase, type BookLang, type BookPart } from "@/content/books";
 import { loadPart } from "@/lib/books/load";
-import { pageText } from "@/lib/books/parse";
+import { pageSpeech, pageText } from "@/lib/books/parse";
 import { toolMetadata } from "@/lib/seo";
 import { siteConfig } from "@/content/site";
 import { cn } from "@/lib/utils";
@@ -80,7 +80,8 @@ export function PartView({ book, bookCase, part }: Found, lang: BookLang) {
         <div className="mt-8">
           <BookReader
             labels={{ page: ui.page, lesson: ui.lesson, next: ui.next, prev: ui.prev, bookMode: ui.bookMode, scrollMode: ui.scrollMode }}
-            pages={pages.map((pg) => ({ title: pg.title, closing: pg.closing, content: <Blocks blocks={pg.blocks} images={images} /> }))}
+            pages={pages.map((pg) => ({ title: pg.title, closing: pg.closing, content: <Blocks blocks={pg.blocks} images={images} />, speech: pageSpeech(pg) }))}
+            voice={{ lang: ui.voiceLang, labels: ui.listen }}
             prev={prevItem ? { href: prevItem.href, label: label(prevItem) } : undefined}
             next={nextItem ? { href: nextItem.href, label: label(nextItem) } : { href: `/books/${book.slug}`, label: ui.allCases }}
           />

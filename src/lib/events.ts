@@ -15,7 +15,8 @@ export type ProductEvent =
   | "review_full_report_opened"
   | "ipo_calendar_added"
   | "book_part_opened"
-  | "book_part_finished";
+  | "book_part_finished"
+  | "book_listen_started";
 
 export function logEvent(name: ProductEvent): void {
   try {

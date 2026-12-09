@@ -183,3 +183,53 @@ export const pageText = (p: BookPage): string => {
       .join(" ");
   return walk(p.blocks);
 };
+
+/**
+ * A page as short pieces for the browser's own text-to-speech ("Suno"). The title comes first,
+ * every block is its own piece so the voice pauses between them, images are skipped, and long
+ * paragraphs are split at sentence ends (. ? ! ।) into pieces of at most `max` characters,
+ * because some browsers stop a single long utterance part-way through.
+ */
+export const pageSpeech = (p: BookPage, max = 220): string[] => {
+  const inl = (xs: Inline[]) => xs.map((x) => x.v).join("");
+  const out: string[] = [];
+  const push = (s: string) => {
+    const text = s.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const sentences = text.match(/[^.?!।]+[.?!।]*["”’']?\s*/g) ?? [text];
+    let cur = "";
+    for (const raw of sentences) {
+      const s2 = raw.trim();
+      if (!s2) continue;
+      if (cur && (cur + " " + s2).length > max) {
+        out.push(cur);
+        cur = "";
+      }
+      if (s2.length > max) {
+        // no sentence end for a long stretch: break at commas, then at spaces
+        let rest = s2;
+        while (rest.length > max) {
+          const cut = Math.max(rest.lastIndexOf(",", max), rest.lastIndexOf(" ", max));
+          const at = cut > max / 3 ? cut + 1 : max;
+          out.push(rest.slice(0, at).trim());
+          rest = rest.slice(at).trim();
+        }
+        cur = rest;
+      } else {
+        cur = cur ? `${cur} ${s2}` : s2;
+      }
+    }
+    if (cur) out.push(cur);
+  };
+  const walk = (bs: Block[]) => {
+    for (const b of bs) {
+      if (b.type === "p" || b.type === "quote" || b.type === "h") push(inl(b.text));
+      else if (b.type === "ul" || b.type === "ol") b.items.forEach((it) => push(inl(it)));
+      else if (b.type === "box") walk(b.blocks);
+      else if (b.type === "screen") push(Object.values(b.fields).join(". "));
+    }
+  };
+  push(p.title);
+  walk(p.blocks);
+  return out;
+};
