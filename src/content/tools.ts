@@ -15,12 +15,12 @@ export const toolCta = {
 } as const;
 
 export const toolsIndex = {
-  title: "Free Financial Tools — EMI, SIP, FD, GST & More | AQVIK",
+  title: "Free Financial Tools — EMI, SIP, PPF, HRA, GST & More | AQVIK",
   description:
-    "Free EMI, SIP, SWP, FD, RD, loan prepayment, credit card, income tax and GST calculators, GST rate changes, plus a GST invoice generator, Bill of Supply, credit/debit notes, delivery challan, bill, quotation and rent receipt makers. Nothing you enter is sent or stored.",
+    "Free EMI, home loan eligibility, SIP, lumpsum, CAGR, FD, RD, PPF, Sukanya Samriddhi, income tax, HRA, gratuity and GST calculators, plus GST invoice, bill, quotation and rent receipt makers. Nothing you enter is sent or stored.",
   h1: "Free financial tools.",
   intro:
-    "Calculators for loans, savings, income tax and GST, and makers for invoices, bills and receipts. Pick a group to see its tools. Everything runs in your browser - nothing you enter is sent or stored.",
+    "Calculators for loans, savings, income tax, salary and GST, and makers for invoices, bills and receipts. Pick a group to see its tools. Everything runs in your browser - nothing you enter is sent or stored.",
 } as const;
 
 export type ToolCopy = {
