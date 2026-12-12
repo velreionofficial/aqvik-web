@@ -5,6 +5,7 @@ import { ArrowRight, Headphones } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
 import { AudioEpisode } from "@/components/books/audio-episode";
+import { ShareButton } from "@/components/books/share-button";
 import { audioEpisodes, audioHref, findAudio } from "@/content/books/audio";
 import { findBook, partHref } from "@/content/books";
 import { clock } from "@/lib/books/audio-sync";
@@ -79,8 +80,20 @@ export default async function AudioPage({ params }: Params) {
           </div>
         </header>
 
+        <div className="mt-5">
+          <ShareButton path={audioHref(book.slug, bookCase.slug)} text={`🎧 ${book.title} — Case ${bookCase.n}: ${bookCase.titleHi}. Free audio episode, saath mein poori kahani. Suno:`} label="Dost ko bhejo" />
+        </div>
+
         <div className="mt-8">
           <AudioEpisode src={ep.src} segments={ep.segments} durationSec={ep.durationSec} />
+        </div>
+
+        <div className="mt-10 rounded-2xl border border-white/10 p-5">
+          <p className="font-semibold text-foreground">Pasand aaya? Apne parivaar aur doston ko bhejo.</p>
+          <p className="mt-1 text-sm text-muted">Ek share kisi ko scam se bacha sakta hai.</p>
+          <div className="mt-4">
+            <ShareButton path={audioHref(book.slug, bookCase.slug)} text={`🎧 ${book.title} — Case ${bookCase.n}: ${bookCase.titleHi}. Free audio episode, saath mein poori kahani. Suno:`} label="Share karo" />
+          </div>
         </div>
 
         <p className="mt-10 text-sm leading-relaxed text-muted-dim">{book.disclaimer}</p>

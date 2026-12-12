@@ -6,12 +6,13 @@ import { Blocks } from "@/components/books/book-blocks";
 import { BookReader } from "@/components/books/book-reader";
 import { BOOK_LANGS, BOOK_UI, partHref, readingOrder, type Book, type BookCase, type BookLang, type BookPart } from "@/content/books";
 import { loadPart } from "@/lib/books/load";
-import { pageSpeech, pageText } from "@/lib/books/parse";
+import { pageText } from "@/lib/books/parse";
 import { toolMetadata } from "@/lib/seo";
 import { siteConfig } from "@/content/site";
 import { cn } from "@/lib/utils";
 import { audioHref, findAudio } from "@/content/books/audio";
 import { Headphones } from "lucide-react";
+import { ShareButton } from "@/components/books/share-button";
 
 type Found = { book: Book; bookCase: BookCase; part: BookPart };
 
@@ -82,13 +83,19 @@ export function PartView({ book, bookCase, part }: Found, lang: BookLang) {
               <Headphones aria-hidden="true" className="size-4" /> {lang === "hindi" ? "पूरा केस ऑडियो में सुनें" : "Poora case audio mein suno"}
             </Link>
           ) : null}
+          <div className="mt-4">
+            <ShareButton
+              path={partHref(book, bookCase, part, lang)}
+              text={lang === "hindi" ? `📖 ${book.title} — केस ${bookCase.n}: ${bookCase.titleHi} (${part.titleHi})। फ़्री में पढ़िए:` : `📖 ${book.title} — Case ${bookCase.n}: ${bookCase.title} (${part.title}). Free mein padho:`}
+              label={lang === "hindi" ? "शेयर करें" : "Share karo"}
+            />
+          </div>
         </header>
 
         <div className="mt-8">
           <BookReader
             labels={{ page: ui.page, lesson: ui.lesson, next: ui.next, prev: ui.prev, bookMode: ui.bookMode, scrollMode: ui.scrollMode }}
-            pages={pages.map((pg) => ({ title: pg.title, closing: pg.closing, content: <Blocks blocks={pg.blocks} images={images} />, speech: pageSpeech(pg) }))}
-            voice={{ lang: ui.voiceLang, labels: ui.listen }}
+            pages={pages.map((pg) => ({ title: pg.title, closing: pg.closing, content: <Blocks blocks={pg.blocks} images={images} /> }))}
             prev={prevItem ? { href: prevItem.href, label: label(prevItem) } : undefined}
             next={nextItem ? { href: nextItem.href, label: label(nextItem) } : { href: `/books/${book.slug}`, label: ui.allCases }}
           />
