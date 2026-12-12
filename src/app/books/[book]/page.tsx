@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight, Headphones, Lock } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
 import { BookCover } from "@/components/books/book-cover";
 import { books, findBook, partHref, readingOrder } from "@/content/books";
+import { audioHref, findAudio } from "@/content/books/audio";
+import { clock } from "@/lib/books/audio-sync";
 import { toolMetadata } from "@/lib/seo";
 
 type Params = { params: Promise<{ book: string }> };
@@ -72,6 +74,11 @@ export default async function BookPage({ params }: Params) {
                 <h3 className="mt-2 text-xl font-semibold text-foreground">{c.title}</h3>
                 <p className="mt-1 text-[0.9375rem] text-muted">{c.scam}</p>
                 <p className="mt-3 max-w-measure text-[0.9375rem] italic text-foreground/90">{c.hook}</p>
+                {findAudio(book.slug, c.slug) ? (
+                  <Link href={audioHref(book.slug, c.slug)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-sm font-semibold text-primary-soft ring-1 ring-primary/30 hover:bg-primary/25">
+                    <Headphones aria-hidden="true" className="size-4" /> Audio episode suno · {clock(findAudio(book.slug, c.slug)!.durationSec)}
+                  </Link>
+                ) : null}
                 <ul className="mt-5 grid gap-3 sm:grid-cols-3">
                   {c.parts.map((p) => (
                     <li key={p.slug} className="flex h-full flex-col rounded-xl border border-white/10 transition-colors hover:bg-white/[0.04]">

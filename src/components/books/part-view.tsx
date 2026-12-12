@@ -10,6 +10,8 @@ import { pageSpeech, pageText } from "@/lib/books/parse";
 import { toolMetadata } from "@/lib/seo";
 import { siteConfig } from "@/content/site";
 import { cn } from "@/lib/utils";
+import { audioHref, findAudio } from "@/content/books/audio";
+import { Headphones } from "lucide-react";
 
 type Found = { book: Book; bookCase: BookCase; part: BookPart };
 
@@ -75,6 +77,11 @@ export function PartView({ book, bookCase, part }: Found, lang: BookLang) {
           </p>
           <h1 className="mt-3 text-[2rem] font-semibold leading-[1.15] tracking-[-0.02em] sm:text-[2.75rem]">{titleOf(part, lang)}</h1>
           <p className="mt-4 text-sm leading-relaxed text-muted-dim">{lang === "hindi" ? book.disclaimerHi : book.disclaimer}</p>
+          {findAudio(book.slug, bookCase.slug) ? (
+            <Link href={audioHref(book.slug, bookCase.slug)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary/15 px-4 py-2 text-sm font-semibold text-primary-soft ring-1 ring-primary/30 hover:bg-primary/25">
+              <Headphones aria-hidden="true" className="size-4" /> {lang === "hindi" ? "पूरा केस ऑडियो में सुनें" : "Poora case audio mein suno"}
+            </Link>
+          ) : null}
         </header>
 
         <div className="mt-8">

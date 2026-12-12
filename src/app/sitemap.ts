@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
 import { books, readingOrder } from "@/content/books";
+import { audioEpisodes, audioHref } from "@/content/books/audio";
 import { publishedIpos } from "@/content/ipos";
 import { siteConfig } from "@/content/site";
 
@@ -73,5 +74,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: new URL(`/books/${b.slug}`, siteConfig.url).toString(), lastModified, changeFrequency: "weekly" as const, priority: 0.7 },
     ...[...readingOrder(b, "hinglish"), ...readingOrder(b, "hindi")].map((o) => ({ url: new URL(o.href, siteConfig.url).toString(), lastModified, changeFrequency: "monthly" as const, priority: 0.6 })),
   ]);
-  return [...pages, ...ipos, ...bookPages];
+  const audioPages = audioEpisodes.map((a) => ({ url: new URL(audioHref(a.book, a.caseSlug), siteConfig.url).toString(), lastModified, changeFrequency: "monthly" as const, priority: 0.6 }));
+  return [...pages, ...ipos, ...bookPages, ...audioPages];
 }
