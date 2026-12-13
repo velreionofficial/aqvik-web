@@ -37,6 +37,20 @@ export const siteConfig = {
     number: "916351082185",
     display: "+91 63510 82185",
   },
+  /** Official social accounts (checked 13 Dec 2026). */
+  social: {
+    instagram: { handle: "@aqvik_finance", url: "https://www.instagram.com/aqvik_finance/" },
+    youtube: { handle: "@aqvik_world", url: "https://www.youtube.com/@aqvik_world" },
+  },
+  /** Other AQVIK products, shown in the footer and on the homepage. */
+  products: {
+    play: {
+      name: "AQVIK Play",
+      url: "https://aqvikplay.com",
+      host: "aqvikplay.com",
+      line: "Desi games, dost ke saath. Ludo, Vyapari, The Runner and Chakravyuh, free in the browser with no download and no ads.",
+    },
+  },
   legal: {
     jurisdiction: "India",
     updated: "2026-09-23",

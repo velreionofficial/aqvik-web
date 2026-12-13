@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Container } from "@/components/layout/container";
 import { Logo } from "@/components/brand/logo";
 import { footerNav, siteConfig } from "@/content/site";
+import { InstagramIcon, YoutubeIcon } from "@/components/brand/social-icons";
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
@@ -14,6 +15,21 @@ export function SiteFooter() {
           <div className="max-w-sm">
             <Logo />
             <p className="mt-5 text-sm leading-relaxed text-muted">{siteConfig.footerLine}</p>
+            <div className="mt-6 flex items-center gap-3">
+              <a href={siteConfig.social.youtube.url} target="_blank" rel="noopener" aria-label={`AQVIK on YouTube, ${siteConfig.social.youtube.handle}`} className="grid size-10 place-items-center rounded-full border border-hairline text-muted transition-colors hover:border-white/30 hover:text-foreground">
+                <YoutubeIcon className="size-[1.1rem]" />
+              </a>
+              <a href={siteConfig.social.instagram.url} target="_blank" rel="noopener" aria-label={`AQVIK on Instagram, ${siteConfig.social.instagram.handle}`} className="grid size-10 place-items-center rounded-full border border-hairline text-muted transition-colors hover:border-white/30 hover:text-foreground">
+                <InstagramIcon className="size-[1.1rem]" />
+              </a>
+            </div>
+            <p className="mt-6 text-sm text-muted">
+              Also from AQVIK:{" "}
+              <a href={siteConfig.products.play.url} target="_blank" rel="noopener" className="font-semibold text-[#F2C14E] underline-offset-4 hover:underline">
+                {siteConfig.products.play.name}
+              </a>{" "}
+              — free desi games in your browser.
+            </p>
           </div>
 
           <div className="space-y-6">

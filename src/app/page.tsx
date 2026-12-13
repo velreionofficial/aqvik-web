@@ -11,6 +11,7 @@ import { BetaAccess } from "@/components/beta/beta-access";
 import { Founder } from "@/components/sections/founder";
 import { Faq } from "@/components/sections/faq";
 import { FinalCta } from "@/components/sections/final-cta";
+import { AqvikFamily } from "@/components/sections/aqvik-family";
 import { faqs } from "@/content/home";
 import { siteConfig } from "@/content/site";
 
@@ -44,6 +45,7 @@ export default function HomePage() {
       <BetaAccess />
       <Founder />
       <Faq />
+      <AqvikFamily />
       <FinalCta />
 
       <script
