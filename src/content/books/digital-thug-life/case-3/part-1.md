@@ -10,6 +10,10 @@ Use nahi pata tha ki is waqt, usi ke phone se, uska poora bank khaata kisi aur k
 
 Aur ye sab shuru hua tha — **ek shaadi ke card se.**
 
+:::image c3p1-night
+alt: Raat 2:47, ek ladka gehri neend mein, bagal mein mez pe phone ki screen jal rahi hai
+:::
+
 ---
 
 ### Page 2 — Maths teacher
@@ -49,6 +53,10 @@ Isi bheed mein ek aur message aaya. Aur kisi ko ajeeb nahi laga.
 ### Page 4 — Sharma Parivaar
 
 Shaam 6:14. Rahul school se laut ke chai pee raha tha. Copies ka dher saamne pada tha.
+
+:::image c3p1-chai
+alt: Shaam ko chai ka cup haath mein liye ek maths teacher muskurate hue phone dekh raha hai
+:::
 
 Phone baja. **"Sharma Parivaar"** group mein naya message. 42 members — mama, mausi, chacha, bhabhi, cousins, sab.
 

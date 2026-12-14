@@ -5,6 +5,7 @@ import { ArrowRight, Headphones } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
 import { AudioEpisode } from "@/components/books/audio-episode";
+import { RememberProgress } from "@/components/books/remember-progress";
 import { ShareButton } from "@/components/books/share-button";
 import { audioEpisodes, audioHref, findAudio } from "@/content/books/audio";
 import { findBook, partHref } from "@/content/books";
@@ -86,6 +87,7 @@ export default async function AudioPage({ params }: Params) {
           <ShareButton path={audioHref(book.slug, bookCase.slug)} text={`🎧 ${book.title} — Case ${bookCase.n}: ${bookCase.titleHi}. Free audio episode, saath mein poori kahani. Suno:`} label="Dost ko bhejo" />
         </div>
 
+        <RememberProgress book={book.slug} caseN={bookCase.n} caseSlug={bookCase.slug} kind="audio" href={audioHref(book.slug, bookCase.slug)} label={`Case ${bookCase.n} · Audio episode`} />
         <div className="mt-8">
           <AudioEpisode src={ep.src} segments={ep.segments} durationSec={ep.durationSec} />
         </div>

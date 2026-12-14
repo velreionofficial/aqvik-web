@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { audioHref, findAudio } from "@/content/books/audio";
 import { Headphones } from "lucide-react";
 import { ShareButton } from "@/components/books/share-button";
+import { RememberProgress } from "@/components/books/remember-progress";
 
 type Found = { book: Book; bookCase: BookCase; part: BookPart };
 
@@ -49,6 +50,7 @@ export function PartView({ book, bookCase, part }: Found, lang: BookLang) {
   return (
     <Container>
       <article lang={htmlLang} className="mx-auto max-w-3xl pb-20 pt-10 lg:pb-28 lg:pt-14">
+        <RememberProgress book={book.slug} caseN={bookCase.n} caseSlug={bookCase.slug} kind="read" href={partHref(book, bookCase, part, lang)} label={`${ui.caseLabel} ${bookCase.n} · ${label({ bookCase, part, href: "" })}`} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Breadcrumb" className="font-mono text-xs text-muted-dim">
             <Link href="/books" className="rounded-sm hover:text-foreground">Free books</Link>

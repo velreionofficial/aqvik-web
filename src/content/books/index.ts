@@ -12,7 +12,18 @@ export const BOOK_LANGS: { lang: BookLang; label: string; htmlLang: string; suff
 ];
 
 export type BookPart = { slug: string; n: number; title: string; titleHi: string; files: Partial<Record<BookLang, string>> & { hinglish: string } };
-export type BookCase = { slug: string; n: number; title: string; titleHi: string; scam: string; hook: string; hookHi: string; parts: BookPart[] };
+export type BookCase = {
+  slug: string;
+  n: number;
+  title: string;
+  titleHi: string;
+  scam: string;
+  hook: string;
+  hookHi: string;
+  /** Episode artwork: an illustration id from public/books/<book>/, shown on the series page. */
+  art: string;
+  parts: BookPart[];
+};
 
 export type Book = {
   slug: string;
@@ -54,6 +65,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-1",
       n: 1,
+      art: "c1p1-videocall",
       title: "Digital Arrest",
       titleHi: "डिजिटल अरेस्ट",
       scam: "Video call pe nakli \"CBI officer\" aur nakli adalat",
@@ -68,6 +80,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-2",
       n: 2,
+      art: "c2p1-call",
       title: "OTP ka khel",
       titleHi: "OTP का खेल",
       scam: "Nakli bank call, reward points aur OTP",
@@ -81,6 +94,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-3",
       n: 3,
+      art: "c3p1-night",
       title: "Shaadi ka card",
       titleHi: "शादी का कार्ड",
       scam: "Family group mein shaadi ke card ke naam pe .apk file",
@@ -94,6 +108,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-4",
       n: 4,
+      art: "c4p1-bakery",
       title: "Paise lene ke liye PIN",
       titleHi: "पैसे लेने के लिए PIN",
       scam: "UPI collect request, QR aur nakli \"fauji\" khareedaar",
@@ -107,6 +122,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-5",
       n: 5,
+      art: "c5p1-atm",
       title: "ATM ke bahar",
       titleHi: "ATM के बाहर",
       scam: "ATM pe \"madad\" ke bahaane card badalna aur skimming",
@@ -120,6 +136,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-6",
       n: 6,
+      art: "c6p1-night",
       title: "Like karo, kamao",
       titleHi: "लाइक करो, कमाओ",
       scam: "Part-time \"task\" job aur prepaid task ka jaal",
@@ -133,6 +150,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-7",
       n: 7,
+      art: "c7p1-shock",
       title: "Sure-shot tip",
       titleHi: "श्योर-शॉट टिप",
       scam: "Stock tips group aur nakli trading app",
@@ -146,6 +164,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-8",
       n: 8,
+      art: "c8p1-dhaba",
       title: "Loan app",
       titleHi: "लोन ऐप",
       scam: "Nakli instant loan app, dhamki aur morphed photo",
@@ -159,6 +178,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-9",
       n: 9,
+      art: "c9p1-call",
       title: "Papa, main musibat mein hoon",
       titleHi: "पापा, मैं मुसीबत में हूँ",
       scam: "AI se banayi nakli awaaz — \"beta musibat mein hai\"",
@@ -172,6 +192,7 @@ export const digitalThugLife: Book = {
     {
       slug: "case-10",
       n: 10,
+      art: "c10p1-raid",
       title: "Account kiraye pe",
       titleHi: "खाता किराए पर",
       scam: "Money mule — apna bank khaata thagon ko kiraye pe dena",

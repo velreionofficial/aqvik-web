@@ -12,6 +12,10 @@ Haath kaanpne lage. Teen lakh barah hazaar — sab khatam. Do saal. Har mahine k
 
 Wo chillaya nahi. Roya bhi nahi. Bas zameen pe baith gaya, deewar se peeth laga ke. Phone haath mein tha, aur dimaag mein ek hi sawaal — *"Kaise?"*
 
+:::image c3p2-floor
+alt: Subah ki roshni mein zameen pe baitha ladka, sir pe haath, phone ki screen dekh ke sadme mein
+:::
+
 Usne kisi ko OTP nahi bataya tha. Kisi ka call nahi uthaya tha. Koi link nahi khola tha.
 
 Phir yaad aaya. Kal shaam. Ek card. Jo khula hi nahi.
@@ -113,6 +117,10 @@ Usne aansoo ponchhe. Aur dial kiya.
 :::dialer
 number: 1930
 label: National Cyber Crime Helpline
+:::
+
+:::image c3p2-dial
+alt: Aansoo ponchhta ladka phone pe 1930 dial kar raha hai, peeche helpline ka poster
 :::
 
 "National Cyber Crime Helpline."
