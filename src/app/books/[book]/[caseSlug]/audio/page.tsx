@@ -64,14 +64,16 @@ export default async function AudioPage({ params }: Params) {
             Play dabao aur saath mein padho — jo line boli ja rahi hai wo chamakti rahegi. Kisi bhi line pe tap karo, wahin se sunna shuru.
           </p>
           <div className="mt-5 flex flex-wrap gap-3 text-sm">
-            <a
-              href={`https://www.youtube.com/watch?v=${ep.youtubeId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-foreground hover:bg-white/10"
-            >
-              YouTube pe video dekho <ArrowRight aria-hidden="true" className="size-4" />
-            </a>
+            {ep.youtubeId ? (
+              <a
+                href={`https://www.youtube.com/watch?v=${ep.youtubeId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-foreground hover:bg-white/10"
+              >
+                YouTube pe video dekho <ArrowRight aria-hidden="true" className="size-4" />
+              </a>
+            ) : null}
             {firstPart ? (
               <Link href={partHref(book, bookCase, firstPart)} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-foreground hover:bg-white/10">
                 Poori kahani padho <ArrowRight aria-hidden="true" className="size-4" />

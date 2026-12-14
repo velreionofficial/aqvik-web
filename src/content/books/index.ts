@@ -81,14 +81,14 @@ export const digitalThugLife: Book = {
     {
       slug: "case-3",
       n: 3,
-      title: "Link pe click",
-      titleHi: "लिंक पर क्लिक",
-      scam: "Nakli KYC SMS aur .apk file",
-      hook: "\"Aapka account aaj BLOCK ho jayega.\" Ek link, ek app, raat 2 baje 23 OTP — aur 312 logon tak pahuncha ek dhokha.",
-      hookHi: "\"आपका खाता आज ब्लॉक हो जाएगा।\" एक लिंक, एक ऐप, रात 2 बजे 23 OTP — और 312 लोगों तक पहुँचा एक धोखा।",
+      title: "Shaadi ka card",
+      titleHi: "शादी का कार्ड",
+      scam: "Family group mein shaadi ke card ke naam pe .apk file",
+      hook: "Mausere bhai ke naam se aaya \"shaadi ka card\". Raat 2:47. Behen ki shaadi ke ₹3,12,000 mein se bache ₹412.",
+      hookHi: "मौसेरे भाई के नाम से आया \"शादी का कार्ड\"। रात 2:47। बहन की शादी के ₹3,12,000 में से बचे ₹412।",
       parts: [
-        { slug: "part-1", n: 1, title: "KYC pending", titleHi: "KYC पेंडिंग", files: { hinglish: "digital-thug-life/case-3/part-1.md", hindi: "digital-thug-life/case-3/part-1.hi.md" } },
-        { slug: "part-2", n: 2, title: "312 log", titleHi: "312 लोग", files: { hinglish: "digital-thug-life/case-3/part-2.md", hindi: "digital-thug-life/case-3/part-2.hi.md" } },
+        { slug: "part-1", n: 1, title: "Shaadi ka card", titleHi: "शादी का कार्ड", files: { hinglish: "digital-thug-life/case-3/part-1.md", hindi: "digital-thug-life/case-3/part-1.hi.md" } },
+        { slug: "part-2", n: 2, title: "140 log", titleHi: "140 लोग", files: { hinglish: "digital-thug-life/case-3/part-2.md", hindi: "digital-thug-life/case-3/part-2.hi.md" } },
       ],
     },
     {

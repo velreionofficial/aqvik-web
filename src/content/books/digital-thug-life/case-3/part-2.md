@@ -1,218 +1,195 @@
-### Page 1 — IT department
+### Page 1 — ₹412
 
-"Papa? PAPA!"
+Rahul ne bank ka app khola. Neend abhi aankhon mein thi.
 
-Anjali seedhi neeche aayi thi, chappal ulti pehne. Rekha ji ne use jagaya tha — *"Tere papa ka chehra dekh, kuch hua hai."*
+Ek baar dekha. Do baar dekha. App band karke phir khola. Shayad server ki galti ho.
 
-Sunil ji counter ke peeche zameen pe baithe the. Phone haath mein. Screen pe **₹3,214.60.**
+**Available Balance: ₹412.00**
 
-Anjali ne ek nazar dekha. Phir papa ka phone liya — *Settings → Apps.* Saari apps ki list.
+Neeche chaar transaction. Raat 1:12. Raat 1:40. Raat 2:21. Raat 2:47.
 
-Ek naam pe uski ungli ruk gayi: **"System Service"**. Na koi icon, na koi company ka naam. Install hua tha — do din pehle, 1:52 PM.
+Haath kaanpne lage. Teen lakh barah hazaar — sab khatam. Do saal. Har mahine ki entry. Lehenga, halwai, tent, hall ka advance.
 
-Permissions: *SMS — Allowed. Notifications — Allowed. Display over other apps — Allowed.*
+Wo chillaya nahi. Roya bhi nahi. Bas zameen pe baith gaya, deewar se peeth laga ke. Phone haath mein tha, aur dimaag mein ek hi sawaal — *"Kaise?"*
 
-"Papa," Anjali ki awaaz kaanp rahi thi, "do din pehle aapne koi app install kiya tha? Bank wala?"
+Usne kisi ko OTP nahi bataya tha. Kisi ka call nahi uthaya tha. Koi link nahi khola tha.
 
-Sunil ji ne sir hilaya. "KYC… block ho raha tha…"
-
-Anjali ne pehla kaam kiya: papa ke phone ka **internet band** kiya. Airplane mode. Phir apna phone uthaya.
-
-"Papa, passbook kahan hai? Usme bank ka number hai."
+Phir yaad aaya. Kal shaam. Ek card. Jo khula hi nahi.
 
 ---
 
-### Page 2 — Bank
+### Page 2 — Mummy ka call
 
-Passbook ke pehle panne pe chhota sa likha number. Anjali ne lagaya.
+Tabhi phone phir baja.
 
-"Avadh National Bank. Fraud ke liye 1 dabaiye."
+:::call
+name: Mummy
+number: +91 9XXX XXX 208
+meta: Mobile · Incoming
+:::
 
-Bank ki agent ne sab suna, aur phir woh kaam kiye jo ek ghante pehle hone chahiye the: **current account block, joint account block, net banking band, UPI band, debit card block.** Phir transactions padhe — ek-ek karke:
+"Rahul! Ye tune group mein kya bheja hai raat ko? Tere naam se koi card aaya hai… **tere papa ne khol bhi liya!** Kuch khul hi nahi raha, bas *load ho raha hai* likha aa raha hai."
 
-> **Current account (dukaan):** ₹1,95,000 · ₹1,95,000 · ₹24,785 — teen alag khaaton mein. Raat 2:11 se 2:26.
-> **Joint account (Sunil + Rekha):** ₹1,62,000 — do khaaton mein. Raat 2:34 se 2:41.
+Rahul ka dil baith gaya.
 
-"Kul **₹5,76,785**, madam," agent ne kaha. "Aapka complaint number SMS pe aayega. Abhi turant 1930 pe bhi call kijiye."
+"Mummy — papa ka phone abhi band karo. Abhi. Switch off. Main aata hoon."
 
-Rekha ji ne "joint account" suna aur deewar ka sahara le liya.
+"Kya hua? Kuch galat hai?"
 
-Us khaate mein ₹1,62,000 the. Anjali ki M.Sc. ki fees ke liye, jo Rekha ji ne paanch saal se ek-ek karke jode the. Kirane ke paison mein se. Sunil ji ko bhi pura hisaab nahi pata tha.
+"Mummy, please. Abhi."
+
+Mummy ne kabhi Rahul ki awaaz mein aisa dar nahi suna tha. Unhone bina kuch aur pooche phone kaat diya, aur papa ke haath se unka phone chheen liya.
 
 ---
 
-### Page 3 — 1930, subah 7:40
+### Page 3 — 140 log
+
+Rahul ne chat app khola.
+
+Uske apne number se, raat bhar mein, **140 logon** ko wahi message gaya tha:
+
+:::chat
+file: Shaadi_Card_2026.apk
+text: Bhaiya ki shaadi ka card. Sab log zaroor aana. 🙏
+note: Bhejne wala: Rahul · raat 1:52 se 3:30 ke beech · 140 chats
+:::
+
+School ka staff group. Rishtedaaron ka group. Mohalle ka group. Purane college dost. Priya. Priya ke hone wale sasural ka ek group bhi.
+
+Sabko.
+
+Kuch logon ne reply bhi kiya tha. *"Badhai ho!"* *"Kiski shaadi?"* *"File nahi khul rahi bhai."*
+
+Har "file nahi khul rahi" ka matlab tha — ek aur phone, ek aur khaata, ek aur raat.
+
+---
+
+### Page 4 — Ankit
+
+Aur tab Rahul ko samajh aaya.
+
+Usne Ankit ko phone kiya. Teen ghanti ke baad neend bhari awaaz aayi.
+
+"Haan bhaiya… itni subah?"
+
+"Ankit, kal tune group mein shaadi ka card bheja tha?"
+
+"Card? Kaun sa card?" Ankit ki awaaz mein neend thi. "Bhaiya, Deepak bhaiya ki baat to toot gayi pichhle mahine. Koi shaadi nahi ho rahi."
+
+Ek pal ki chuppi.
+
+Kal shaam jo message Ankit ki taraf se aaya tha — **wo Ankit ne bheja hi nahi tha.** Ankit bhi do din pehle kisi aur ke naam se aaya yahi "card" khol chuka tha. Uska phone bhi usi raat kisi aur ke kabze mein tha. Uske khaate mein zyada paise nahi the — isliye use pata bhi nahi chala.
+
+Par uska **phone** kaam ka tha. Uske contacts kaam ke the. Rahul uska contact tha.
+
+Aur Ankit ki koi shaadi… **tay hi nahi hui thi.**
+
+---
+
+### Page 5 — Bharose ka hathiyaar
+
+Ye thug kisi ko seedhe nahi dhoondhte.
+
+Wo ek phone pakadte hain. Phir usi phone se, uske naam se, uske sabse bharosemand logon tak pahunchte hain. Ek phone se sau phone. Sau se hazaar.
+
+Anjaan number se aaya message — hum shak karte hain. *"Ye kaun hai?"*
+
+Par apne bhai pe? Apni mausi pe? Apne school ke dost pe? Family group pe?
+
+Koi shak nahi karta.
+
+:::box tip
+**Thug ka asli hathiyaar — tumhara bharosa.** Wo tumhare password nahi todte. Wo tumhare rishton ka istemaal karte hain. Isliye family group sabse surakshit jagah nahi hai — sabse aasaan nishana hai.
+:::
+
+---
+
+### Page 6 — 1930
+
+Rahul ke paas do raaste the — rona, ya ladna.
+
+Usne aansoo ponchhe. Aur dial kiya.
 
 :::dialer
 number: 1930
 label: National Cyber Crime Helpline
 :::
 
-Anjali ne bola, papa ne sir hilaya, Rekha ji ne pallu muh pe rakha.
+"National Cyber Crime Helpline."
 
-"Paanch transaction, paanch alag khaate," operator ne kaha. "Hum abhi banks ko alert bhej rahe hain. Raat 2 baje ka transfer hai — kuch ghante ho gaye, lekin is waqt ye log aksar paisa aage ghuma rahe hote hain, aur kuch atak jaata hai. Ek baat aur — **phone ko abhi reset mat kijiye.** Pehle police ke liye saboot — app ka naam, screenshots. Phir reset."
+Rahul ne sab bataya — kis bank mein khaata, kitne baje, kitne paise, kis UPI ID mein. Har transaction ka time usne diary mein likh liya tha, maths teacher ki aadat.
 
-Anjali ne note kiya. *Saboot pehle. Reset baad mein.*
+"Aapki shikayat darj ho gayi hai. Shikayat number note kar lijiye. Aur turant apne bank ko bhi call kijiye."
 
-Acknowledgement number aaya. Usne use teen jagah likha — phone mein, notebook mein, aur dukaan ke hisaab wale register ke aakhri panne pe.
-
-Dukaan ka register. Jisme pachchees saal mein ek bhi galat entry nahi thi.
+Rahul ne bank ki 24 ghante wali line pe call kiya. Khaata, UPI, net banking, debit card — sab block. Phir **cybercrime.gov.in** pe likhit shikayat bhi darj ki, saare screenshot ke saath.
 
 ---
 
-### Page 4 — Galti kiski
+### Page 7 — Pehle kuch ghante
 
-Dopahar tak ghar mein koi kuch nahi bola.
+Thagi ke baad **pehle kuch ghante sabse keemti** hote hain.
 
-Phir Sunil ji ne Rekha ji ke saamne haath jode. Unhone apni zindagi mein kabhi kisi ke saamne haath nahi jode the.
+1930 pe shikayat jaate hi, wo un bankon tak pahunchti hai jahan paisa gaya. Jitni jaldi shikayat, utna zyada mauka ki paisa aage nikalne se pehle **rok diya jaaye.**
 
-"Tumhare paise… Anjali ki fees… meri wajah se…"
+Rahul ki shikayat subah 6:40 pe darj hui thi. Paisa raat bhar mein teen khaaton se aage ja chuka tha. Usme se kuch hissa ek khaate mein ruka hua mila — bank ne use freeze kar diya.
 
-Rekha ji ne unke haath neeche kiye. Gussa tha, aankhon mein. Lekin awaaz mein nahi.
+Kitna wapas aayega, kab aayega — iska koi pakka jawab nahi tha. Kuch hissa police aur court ki prakriya ke baad hi milta hai. Kuch kabhi nahi milta.
 
-"Aapne link dabaya. Galti hai. Lekin chori unhone ki. Chor ko chor kaho, aur apne aap ko bewakoof — dono ek saath mat bano."
+**Koi guarantee nahi hoti.** Isliye bachaav hi sabse bada ilaaj hai.
 
-Anjali ne papa ka haath pakda. "Papa, maine bhi raat ko *bzzz* suna tha. Maine socha alarm hai. Agar main uth jaati…"
-
-"Nahi." Sunil ji ne beti ko roka. "Ye mera bojh hai. Tum padhai karo."
-
-*Ye mera bojh hai.* Hindustani pita ka sabse purana jhooth — ki koi bhi bojh akele uthaya ja sakta hai.
-
-:::image c3p2-morning
-alt: Subah ki roshni mein ghar ki rasoi mein baithe Sunil, unki patni Rekha aur beti Anjali, Anjali papa ka haath pakde hue, table pe phone aur passbook
-:::
+Usi din Rahul ne papa ke phone se bhi wo app dhoondh ke hatwaya — *Settings → Apps* mein ek bina naam, bina icon wala app mila. Papa ke khaate tak wo pahunch nahi paaya tha. Mummy ke ek "abhi" ne use bacha liya tha.
 
 ---
 
-### Page 5 — 312 log
+### Page 8 — Priya
 
-Teen baje se phone bajne shuru hue. Anjali ke phone pe, kyunki papa ka phone airplane mode mein tha.
+Shaam ko Priya aayi. Rahul ne kuch nahi kaha. Bas diary uske saamne rakh di.
 
-Manoj chacha (Darbhanga): "Maine nahi khola, beta. Bhaiya ko bolna chinta na karein."
+Priya ne panne palte. Har mahine ki entry. *"Lehenga ka advance."* *"Halwai."* Aur aakhri panne pe, Rahul ki likhawat mein — *"14 Dec. ₹412."*
 
-Plumber Pintu bhaiya: "Didi, maine install kar liya tha. Abhi tak kuch nahi hua. Kya karoon?" — Anjali ne turant bataya: internet band, app hatao, bank ko call.
+Priya der tak chup rahi. Phir boli, "Bhaiya, shaadi to phir bhi hogi. Seedhi-saadi."
 
-Mohalle wale Sharma uncle: "Beta, Sunil ji ke naam se aaya tha, to maine bharosa kar liya… mere **₹38,000** gaye."
+Rahul hansa nahi. Par pehli baar subah se uski aankhon mein kuch halka hua.
 
-Anjali ne gina. Shaam tak **19 log** call kar chuke the. Teen ke paise gaye the.
+Us raat Rahul ne family group mein ek message likha — apne haath se, dhyan se:
 
-312 logon ko file gayi thi. Sunil Prasad ke naam se. Sunil Prasad ke bharose se. Wahi bharosa jo pachchees saal mein ek-ek grahak, ek-ek udhaar khaate se kamaya gaya tha.
+*"Kal raat mere naam se jo 'shaadi ka card' gaya, wo maine nahi bheja. Wo ek fraud app hai. Kisi ne khola ho to turant internet band karo, bank ko call karo, aur 1930 pe report karo. Aur aage se — card kabhi .apk file mein nahi aata."*
 
-Sunil ji ko apne ₹5.76 lakh ka itna dukh nahi tha, jitna Sharma uncle ke ₹38,000 ka.
+Do ghante mein us message pe 60 reply aaye. Teen logon ne likha — *"Maine khol liya tha."*
 
----
-
-### Page 6 — Ek video
-
-Raat ko Anjali ne papa ke saamne apna phone rakha. Camera on.
-
-"Papa, aapke contacts mein 1,140 log hain. Sabko pata hona chahiye. Aap boliye."
-
-Sunil ji ne kabhi video nahi banaya tha. Unhone kurta theek kiya. Chashma lagaya. Phir dukaan ke counter ke peeche khade hoke bole:
-
-*"Main Sunil Prasad, Prasad Hardware, Ashok Rajpath. Do din pehle mere phone se aapko ek 'bank KYC app' gaya hoga. Wo maine nahi bheja. Wo chor ka app hai. Agar aapne nahi khola — mat kholiye, delete kariye. Agar khol liya hai — abhi internet band kariye, bank ko phone kariye, aur 1930 pe call kariye. Mere saath ye ho chuka hai. Mere ₹5 lakh se zyada gaye. Main nahi chahta aapke saath ho. Bank kabhi link se KYC nahi karata. Mujhe maaf kariyega."*
-
-Video 1,140 logon ko gaya. Phir unke rishtedaaron ko. Phir mohalle ke doosre groupon mein.
-
-Agle din teen log dukaan pe aaye, sirf ye kehne ki — *"Sunil ji, aapka video dekh ke humne file delete kar di."*
-
-:::image c3p2-warning
-alt: Hardware dukaan ke counter ke peeche khade Sunil Prasad, chashma lagaye, saamne beti Anjali phone se unka video bana rahi hai
-:::
+Teeno ka khaata waqt pe block ho gaya.
 
 ---
 
-### Page 7 — Cyber thana
-
-**Ek hafte baad. Cyber Police Station, Patna.**
-
-Inspector ne screenshots dekhe — "System Service" app, uski permissions, Manoj ko gaya message.
-
-"Ye app aapke phone pe aane wala har SMS ek server pe bhej deta tha," unhone samjhaya. "OTP aapko dikhne se pehle unke paas. Aur aapke naam se aage phailta tha, taaki agla shikaar aapke bharose pe file khole. Pichhle teen mahine mein is tarah ke **sau se zyada** case."
-
-"Pakde jayenge?" Anjali ne poochha.
-
-Inspector ne seedha jawab diya. "Paanch mein se do khaaton ke maalik mil gaye hain — dono ne apne khaate kiraye pe diye the. Server bahar ka hai. Chalane wale abhi nahi mile. Main aapse jhooth nahi bolunga."
-
-"Aur paisa?"
-
-"1930 ki wajah se do khaaton mein **₹1,49,000 hold** pe hai. Court ke order ke baad wo aapko wapas milega. Baaki — koshish jaari hai."
-
-Ghar aate waqt Sunil ji ne hisaab lagaya. ₹5,76,785 mein se ₹1,49,000 — wo bhi baad mein.
-
-*Gaya: ₹4,27,785.*
-
-Dukaan ka register band karte hue unhone pehli baar socha — kuch hisaab kaagaz pe nahi aate.
-
----
-
-### Page 8 — Supplier
-
-Supplier **Gupta ji** ka ₹4 lakh dena tha. Maal teen din se godown mein pada tha.
-
-Sunil ji khud gaye. Phone pe nahi — saamne.
-
-"Gupta ji, mere saath fraud hua hai. Paisa abhi nahi hai. Do mahine chahiye. Aap maal wapas le jaana chahein to le jaiye."
-
-Gupta ji ne der tak Sunil ji ko dekha. Phir apni gaddi ke neeche se ek purani diary nikali.
-
-"Sunil ji, 2009 mein mere bete ka operation tha. Aapke papa ne bina poochhe ₹40,000 udhaar diye the. Bina likhe. Mujhe yaad hai." Unhone diary band ki. "Do mahine nahi, chaar le lijiye. Aur maal bhi le jaiye."
-
-Pachchees saal ka bharosa. Jo ek link se toot sakta tha — aur ek video se, aur ek purani diary se, dobara jud sakta tha.
-
----
-
-### Page 9 — Anjali ki class
-
-**Do mahine baad.**
-
-Anjali ke college mein "Cyber Safety Week" tha. Professor ne poochha kisi ke paas koi asli example hai?
-
-Anjali khadi hui.
-
-"Mere papa ke phone mein ek app tha jiska naam 'System Service' tha. Usne raat ko 2 baje, mere bagal wale kamre mein, 23 OTP padhe, aur hamare ghar ke ₹5.76 lakh le gaya. Maine *bzzz* ki awaaz suni thi. Maine socha alarm hai."
-
-Class chup thi.
-
-"Main Computer Science padhti hoon," Anjali ne kaha. "Aur mere papa ke phone mein ek app chhupa tha jo mujhe dikha nahi. Isliye ye sirf buzurgon ki problem nahi hai. **Ye har us insaan ki problem hai jo jaldi mein link dabata hai.** Aur hum sab jaldi mein hain."
-
-Us din Anjali ne apni class ke 64 bachchon ke phone mein *Settings → Apps* khulwa ke dekha. Do phone mein anjaan app nikle.
-
----
-
-### Page 10 — Ye asli hai
+### Page 9 — Ye asli hai
 
 :::box news
 **📰 Ye kahani kaalpanik hai. Lekin ye sab asli mein hota hai:**
-- **Fatorda, Goa (June 2026):** "Aadhaar update pending" ke naam pe ek mahila ko nakli bank KYC app (.apk) install karwaya gaya. Uske khaate se ₹1.69 lakh gaye (bank ne ₹1.49 lakh wapas kiye), aur usi mobile number se uske **pita ke khaate se ₹10 lakh** nikal gaye. [The Goan](https://www.thegoan.net/goa-news/fake-kyc-app-scam-costs-fatorda-family-rs-102-lakh/149800.html)
 - **Hingoli, Maharashtra (August 2025):** ek sarkari karmachari ko "shaadi ka card" bhej ke asal mein .apk file khulwayi gayi; khaate se **₹1.9 lakh** gaye. [Outlook Money](https://www.outlookmoney.com/news/whatsapp-wedding-invite-scam-maharashtra-govt-employee-loses-rs-190000)
+- **Fatorda, Goa (June 2026):** "Aadhaar update pending" ke naam pe ek mahila ko nakli bank KYC app (.apk) install karwaya gaya. Uske khaate se ₹1.69 lakh gaye (bank ne ₹1.49 lakh wapas kiye), aur usi mobile number se uske **pita ke khaate se ₹10 lakh** nikal gaye. [The Goan](https://www.thegoan.net/goa-news/fake-kyc-app-scam-costs-fatorda-family-rs-102-lakh/149800.html)
 - **Kai rajyon ki police** ne nakli **"RTO e-challan.apk"** file ke baare mein chetavani di hai — challan ke naam pe aayi file phone pe kabza karke paise udaati hai. [ThePrint — Kerala Police](https://theprint.in/india/keralam-police-warn-of-malicious-apk-scam-via-fake-e-challan-sms/3053993/) · [The Tribune — Himachal](https://www.tribuneindia.com/news/himachal/challan-scam-alert-fraudsters-use-whatsapp-apk-links-to-loot-money)
 :::
 
----
+## Case 3 ka saar
 
-### Page 11 — Case 3 ka saar
-
-**🚩 Nakli KYC link aur APK ko kaise pehchaanein — 5 nishaan**
-1. **"Account aaj block ho jayega"** — darr aur ulti chalti ghadi
-2. **SMS/chat mein link** — aur link ka naam bank ki asli website jaisa *nahi*
-3. **.apk file** — "KYC app", "e-challan", "shaadi ka card", "bijli bill", "photo"
-4. Phone ki chetavani: **"Is file se nuksaan ho sakta hai"**
-5. App ka **SMS padhne ki ijaazat** maangna
+**🚩 "Shaadi ka card" scam kaise pehchaanein — 4 baatein**
+1. **Shaadi ka card kabhi .apk nahi hota.** Asli card photo ya PDF hota hai. File ke naam ke aakhir mein ".apk" hai — to mat kholo, chahe bhejne wala saga bhai ho.
+2. **Phone kahe "ye surakshit nahi hai"** — to uski baat maano.
+3. **Card dikhane wala app** agar message padhne/bhejne ki permission maange — to kuch gadbad hai.
+4. **Galti se khul gaya?** Turant internet band, bank ko call, aur 1930 pe report. Der mat karo.
 
 **✅ Bachaav**
-- KYC: **branch mein, ya bank ki official app khud khol ke.** Link se kabhi nahi.
-- Apps **sirf Play Store/App Store** se. Link se aayi .apk — kabhi nahi, chahe apna hi bheje.
-- Mahine mein ek baar *Settings → Apps* dekho — **anjaan naam, bina icon** wala app ho to ghar ke kisi jaankaar ko dikhao.
-- Ghar ke bade logon ke phone mein **Play Store ke bahar se install** ka option band karwa do.
+- App **sirf Play Store/App Store** se.
+- Jisne file bheji, use **phone karke poochho** — ho sakta hai use khud pata na ho ki uska phone kisi aur ke haath mein hai.
+- Ghar ke badon ke phone mein **Play Store ke bahar se install** ka option band karwa do.
+- Mahine mein ek baar *Settings → Apps* dekho — anjaan naam, bina icon wala app ho to kisi jaankaar ko dikhao.
+- Sandigdh message/number **Sanchar Saathi (Chakshu)** pe report karo.
 
-**🆘 Agar aapke saath ho jaye**
-1. **Bank** ko turant (passbook/card pe likha number) — saare khaate, net banking, UPI, card block
+**🆘 Agar tumhare saath ho jaaye**
+1. **Bank** ko turant (passbook/card pe likha number) — saare khaate, UPI, net banking, card block
 2. Phone ka **internet band** (airplane mode)
 3. **1930** aur **cybercrime.gov.in**
-4. **Saboot pehle, reset baad mein** — app ka naam, permissions, messages ke screenshot
-5. Kisi doosre phone se **passwords badlo**
-6. **Contacts ko batao** — "mere naam se aayi file mat kholna"
-7. Link/number **Sanchar Saathi (Chakshu)** pe report
+4. **Saboot pehle, reset baad mein** — app ka naam, messages, transaction ke screenshot
+5. **Contacts ko batao:** *"Mere naam se aayi file mat kholna."*
 
-**💬 Ise share karo:** apne mohalle aur dukaandaar dosto ke group pe. Ek link, 312 log.
+**💬 Ise apne family group mein share karo.** Agla "shaadi ka card" shayad tumhare ghar kisi ke phone pe aane wala hai.

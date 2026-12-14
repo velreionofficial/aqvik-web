@@ -1,214 +1,191 @@
-### Page 1 — Cold open
+### Page 1 — Raat 2:47
 
-**Patna. Ashok Rajpath. Prasad Hardware & Sanitary. Raat 2:13.**
+**Patna. Rajendra Nagar ki ek gali. Ek chhota sa kiraye ka kamra. Raat 2:47.**
 
-Dukaan band thi. Shutter neeche. Upar ke ghar mein sab so rahe the.
+Phone bina awaaz ke jal raha tha. Screen pe ek ke baad ek message aate… aur utni hi tezi se gayab ho jaate. Jaise koi andar baitha unhe padh ke mita raha ho.
 
-Sunil Prasad ka phone takiye ke paas pada tha, screen neeche ki taraf. Phone chupchaap jaag raha tha.
+Bagal ki khaat pe **Rahul** gehri neend mein tha. Kal subah pehla period tha — class 9, quadratic equations.
 
-*Bzzz.* Ek SMS aaya. Kisi ne nahi dekha.
+Use nahi pata tha ki is waqt, usi ke phone se, uska poora bank khaata kisi aur ke haath mein ja chuka hai. Ki do saal ki mehnat, minute-minute karke, kisi anjaan khaate mein ja rahi hai.
 
-*Bzzz.* Doosra. *Bzzz.* Teesra.
-
-Screen ek pal ke liye jalti, aur turant bujh jaati — jaise kisi ne bataya ho ki ise jalna nahi hai.
-
-Subah 6 baje tak Sunil ji ke phone pe **23 SMS** aa chuke the. Ek bhi unhone nahi padha tha.
-
-Kyunki ek bhi unke inbox mein nahi tha.
+Aur ye sab shuru hua tha — **ek shaadi ke card se.**
 
 ---
 
-### Page 2 — Prasad Hardware
+### Page 2 — Maths teacher
 
-Sunil Prasad 49 saal ke the. Pita ki chhodi hui dukaan ko pachchees saal mein unhone Ashok Rajpath ki sabse bharosemand hardware ki dukaan bana diya tha. Nal, pipe, tank, taala — aur udhaar ka khata, jo kabhi kisi ke saath beimaani nahi karta tha.
+Rahul 28 saal ka tha. Ek private school mein maths padhata tha. Pagaar ₹22,000 mahina. Kiraya, ghar ka kharcha, papa ki dawai — sab ke baad jo bachta, wo seedha ek alag khaate mein jaata.
 
-Ghar mein patni **Rekha**, aur beti **Anjali** — 20 saal ki, B.Sc. Computer Science, second year. Ghar ki "IT department".
+Do saal. Ek bhi mahina miss nahi.
 
-"Papa, phone pe kuch bhi aaye to pehle mujhe dikhana," Anjali ne pichhle mahine kaha tha, jab papa ne galti se ek *"aapne ₹25 lakh ki lottery jeeti"* wale message pe reply kar diya tha.
+Khaate mein the **₹3,12,000.**
 
-"Haan, haan, IT department," Sunil ji hanse the. "Tumhare papa itne bhi buddhu nahi hain."
+Ye paise uske nahi the. Ye uski chhoti behen **Priya** ki shaadi ke the.
 
-Sunil ji buddhu nahi the. Wo bas busy the. Aur busy aadmi ko thag sabse zyada pasand karte hain.
+Rahul ke paas ek purani diary thi. Har mahine ki entry — tareekh, rakam, aur neeche ek chhota sa note. *"Lehenga ka advance."* *"Halwai."* *"Tent."* Maths teacher tha, hisaab usse behtar kaun rakhta.
 
----
+"Bhaiya, itna jodne ki kya zaroorat hai?" Priya hansti thi. "Seedhi-saadi shaadi karenge."
 
-### Page 3 — SMS
-
-**Do din pehle. Dopahar 1:40.** Dukaan pe teen grahak. Ek plumber ka udhaar. Godown se maal aane wala tha.
-
-Phone baja.
-
-:::sms
-from: AD-AVDBNK
-text: Dear Customer, your Avadh Bank A/c will be BLOCKED today due to incomplete KYC (PAN/Aadhaar not updated). Update now to avoid suspension: avadh-kyc-update.in/verify — Avadh National Bank
-flag: Bank kabhi SMS link se KYC nahi karwata. Link ka naam dhyan se dekho — ye bank ki website nahi hai.
-:::
-
-*BLOCKED today.*
-
-Sunil ji ke paas do khaate the Avadh National Bank mein. Ek current account — dukaan ka, jisme kal hi supplier ko dene ke liye **₹4 lakh** jama hue the. Ek Rekha ji ke saath joint savings.
-
-Agar aaj khaata block hua, to kal supplier ka paisa kaise jayega? GST ka payment? Udhaar wale grahakon ka UPI?
-
-Unhone link dabaya.
+"Seedhi-saadi bhi muft nahi hoti," Rahul kehta. "Aur meri behen ki shaadi mein kisi cheez ki kami nahi hogi."
 
 ---
 
-### Page 4 — "Avadh Bank"
+### Page 3 — Priya ki shaadi
 
-Screen pe Avadh National Bank ka logo tha — wahi rang, wahi font. Upar laal patti:
+Shaadi Phagun mein thi. Ladka railway mein clerk tha, Gaya ka. Dono ghar raazi, dono ghar khush.
 
-**"KYC Pending — Account suspension in 02:59:41"**
+20 December tak marriage hall ka advance dena tha — ₹80,000. Rahul ne soch rakha tha, Monday ko bank jaake de dega.
 
-Ghadi ulti chal rahi thi.
+Mummy roz phone karti. "Card chhapwa liya? Mehmaan kitne honge? Teri mausi kehti hai Gaya waalon ki taraf se dedh sau log aayenge."
 
-Neeche form: Naam. Mobile. Account number. PAN. Aadhaar. Janamtithi.
+"Mummy, sab ho jayega," Rahul kehta.
 
-Sunil ji ne sab bhar diya. Grahak ko taala dete-dete. Plumber ko "abhi aaya" bolte-bolte.
+Us hafte ghar ka family group shaadi ki baaton se bhara tha. Kaun kya pehnega. Kaun kis train se aayega. Kaun si mithai. Har din das naye message, das naye photo.
 
-*Submit.*
-
-Nayi screen: **"Final step — Download Avadh KYC Secure App to complete verification."** Ek bada hara button.
-
-Phone ne poochha: *"Is file se aapke phone ko nuksaan ho sakta hai. Phir bhi download karein?"*
-
-Sunil ji ne *"Download anyway"* dabaya. Phone hamesha kuch na kuch poochhta rehta tha.
+Isi bheed mein ek aur message aaya. Aur kisi ko ajeeb nahi laga.
 
 ---
 
-### Page 5 — App
+### Page 4 — Sharma Parivaar
+
+Shaam 6:14. Rahul school se laut ke chai pee raha tha. Copies ka dher saamne pada tha.
+
+Phone baja. **"Sharma Parivaar"** group mein naya message. 42 members — mama, mausi, chacha, bhabhi, cousins, sab.
+
+Bhejne wala tha uska apna mausera bhai — **Ankit.**
 
 :::chat
-file: Avadh_KYC_Secure.apk
-text: Avadh KYC Secure wants to: Read your SMS messages · Send SMS · Display over other apps · Read notifications
-note: Install karne pe phone ne ye "permissions" maangi thin
-flag: Koi bhi bank app SMS padhne ki ijaazat nahi maangta, aur bank ke apps sirf Play Store / App Store se aate hain — kabhi link ya .apk file se nahi.
+file: Shaadi_Card_2026.apk
+text: Bhaiya ki shaadi ka card. Sab log zaroor aana. 🙏
+note: Bhejne wala: Ankit · group: Sharma Parivaar · 4.8 MB
 :::
 
-App khula. Bilkul bank jaisa. *"Verifying your KYC… Please do not close the app."* Ek ghoomta hua chakra. Phir:
+"Arre, Ankit bhaiya ki shaadi tay ho gayi?" Rahul muskuraya. "Kisi ne bataya bhi nahi!"
 
-**"✅ KYC Updated Successfully. Thank you for banking with Avadh National Bank."**
+Ankit ke bade bhai Deepak ki shaadi ki baat saal bhar se chal rahi thi. Shayad ab tay ho gayi. Shayad isiliye mausi itni khush lag rahi thi pichhle hafte.
 
-Sunil ji ne raahat ki saans li. Phone jeb mein daala. Plumber ka hisaab kiya.
+Sab kuch mel kha raha tha.
 
-Phone ki screen se app ka icon chupchaap gayab ho gaya.
-
-Na Sunil ji ne dekha. Na unhe pata tha ki icon gayab bhi ho sakta hai.
-
-:::image c3p1-shop
-alt: Patna ki hardware dukaan ke counter pe khade Sunil Prasad phone pe link dabate hue, aas-paas grahak aur pipe-nal ka saamaan
+:::box tip
+**⏸ Yahin ruko.** Kya tumhe is message mein kuch ajeeb dikha? Aage padhne se pehle socho — aur file ke naam ko dhyan se padho.
 :::
 
 ---
 
-### Page 6 — Doosri screen
+### Page 5 — Ek file
 
-**Usi waqt. Kahin aur. Ek kiraye ka flat, khidkiyon pe kaale parde.**
+Card khulna chahiye tha ek photo ki tarah. Ya ek PDF ki tarah. Bas tap karo, dekh lo.
 
-Ek bada monitor. Uspe ek list — *Devices online: 412*. Har line ek phone. Har phone kisi aur shehar mein, kisi aur ki jeb mein.
+Ye file aisi nahi thi. Isne poocha — *"Download karein?"*
 
-Ek nayi line judi: **Device #413 — Patna — Avadh Bank — SMS access: YES.**
+Rahul ne socha bhi nahi. Group uska tha. Bhai uska tha. Card shaadi ka tha. Ek maths teacher jo bachchon ko sikhata tha ki har sawaal ko dhyan se padho — usne file ke naam ka aakhri hissa padha hi nahi.
 
-Monitor ke saamne baithe ladke ne us line pe click kiya. Ek chhoti si khidki khuli — us phone pe aane wale saare SMS, ek ke baad ek.
+**.apk**
 
-"Naya wala aaya hai," usne kandhe ke peeche khade aadmi se kaha. "Dukaandaar lagta hai. Current account."
+Ye chaar akshar batate hain ki ye photo nahi hai. Card nahi hai. Ye ek **app** hai — ek program, jo phone mein install hokar kuch bhi kar sakta hai.
 
-"Din mein mat chhedna," peeche wale ne kaha. "Dukaandaar din mein phone dekhta hai. Raat ko chalaana. 2 baje ke baad. Aur pehle uske contacts mein app aage bhej de."
+Par 6:14 ki chai, din bhar ki thakaan, aur ek bhai ka naam — teeno ne milke wo chaar akshar chhupa diye.
 
-*Contacts.* Sunil ji ke phone mein 1,140 number the. Supplier, plumber, rishtedaar, padosi, mohalle ka group.
+---
 
-:::image c3p1-dashboard
-alt: Andhere kamre mein kaale parde, ek bade monitor pe phone ki lambi list, aur monitor ke saamne baitha ek ladka
+### Page 6 — "Phir bhi install karein"
+
+File download hui. Phone ne pehli baar chetavani di:
+
+> ⚠️ *Is source se app install karna surakshit nahi hai.*
+
+"Shaadi ka card hai yaar," Rahul ne socha, "isme kya khatra?"
+
+Usne Settings mein jaake ek switch on kiya — *"Is source se allow karein."* Phone ne doosri baar poocha. Rahul ne dabaya — **Phir bhi install karein.**
+
+Sunehri screen khuli. Laal aur sunehra, phoolon wala design. Beech mein likha tha *"Shubh Vivah"*, aur neeche ek button:
+
+*"Card dekhne ke liye permission dein."*
+
+1. ✉️ Message padhne ki
+2. 📤 Message bhejne ki
+3. 🔔 Notification dekhne ki
+
+Har permission ke saath phone ne poocha. Teen baar. Rahul ne teeno baar **"Allow"** daba diya — bina padhe, jaise koi "Terms & Conditions" pe tick karta hai.
+
+---
+
+### Page 7 — Gayab
+
+Screen pe likha aaya: *Load ho raha hai…*
+
+Phir: *Load ho raha hai…*
+
+Aur phir — app band. Na card dikha, na koi photo. Rahul ne home screen dekhi. App ka icon bhi gayab tha.
+
+"Shayad file kharab thi," Rahul ne sir khujaya. "Baad mein Ankit se pooch loonga."
+
+Usne phone rakha. Copies check ki. Khaana khaya. Priya ko ek message kiya — *"Hall wale se Monday ko milta hoon."* Aur 10:40 pe so gaya.
+
+Phone takiye ke paas pada tha. Screen neeche ki taraf.
+
+Rahul so gaya.
+
+Lekin phone soya nahi.
+
+---
+
+### Page 8 — Phone soya nahi
+
+Wo app gayab nahi hua tha. **Chhup gaya tha.** Na icon, na naam — par phone ke andar zinda.
+
+Ab wo chupchaap har message padh raha tha. Har OTP, har bank alert — sab kahin door baithe kisi insaan tak pahunch raha tha. Aur message padhne ke baad, use phone se mita bhi deta tha, taaki subah inbox saaf dikhe.
+
+Raat saadhe barah baje Rahul ke phone se **ek SMS apne aap gaya.** Rahul ko pata bhi nahi chala.
+
+Wo SMS ek chaabi tha. Usi ek message se, kisi aur ke phone mein, Rahul ka bank khaata **UPI pe jud gaya** — jaise Rahul khud naye phone pe apna khaata chalu kar raha ho.
+
+:::sms
+from: PATALB
+text: Your UPI registration on a new device has been initiated for A/c XX4417. If not done by you, call your branch immediately.
+flag: Ye SMS aaya, padha gaya — par Rahul ne nahi. App ne padha, aage bheja, aur mita diya.
 :::
 
 ---
 
-### Page 7 — "Bhaiya, ye app install kar lo"
+### Page 9 — Ghadi chalti rahi
 
-Shaam 7 baje. Sunil ji ke chachere bhai **Manoj** ka Darbhanga se phone aaya.
+Ab thug ke paas sab tha. Khaata. UPI. Aur har OTP, jo Rahul ke phone pe aata aur second bhar mein thug tak pahunch jaata.
 
-"Sunil bhaiya, aapne koi app bheja hai? Bank wala? Likha hai *'Bhai, Avadh bank ka naya KYC app hai, install kar lo warna account band ho jayega.'*"
+- **1:10** — Pehla OTP aaya — aur usi second delete
+- **1:12** — **−₹50,000**
+- **1:40** — **−₹1,00,000**
+- **2:21** — **−₹1,00,000**
+- **2:47** — **−₹61,588** — aakhri transfer
 
-Sunil ji hairaan. "Maine? Nahi to. Main kyun bhejunga?"
+:::sms
+from: PATALB
+text: A/c XX4417 debited by Rs 61,588.00 on 14-12 02:47 via UPI. Avl Bal Rs 412.00. Not you? Call your branch.
+flag: Har debit ka SMS aaya. Har SMS app ne mita diya. Rahul ke inbox mein ek bhi nahi bacha.
+:::
 
-"Aapke number se aaya hai, bhaiya. Aur mohalle wale group mein bhi."
+Paise ek khaate mein nahi gaye. Teen alag khaaton mein, phir wahan se aage. Ek raat mein chaar transfer.
 
-Sunil ji ne apni chat kholi. Kuch nahi. Unke phone se koi message gaya hi nahi dikh raha tha.
+Subah chhe baje Rahul ka alarm baja.
 
-"Koi galti hogi, Manoj. Mat kholna."
-
-Phone rakhte hi Sunil ji ne socha — *galti hogi.*
-
-Sach ye tha ki unke phone se us din **312 logon ko** wo file ja chuki thi. Unke naam se. Unke bharose se.
-
----
-
-### Page 8 — Raat ka khel
-
-**Raat 2:07.**
-
-Flat mein ladke ne Device #413 khola. Sunil ji ka net banking — jo KYC form mein bhare hue account number aur janamtithi se *"Forgot password"* karke naya bana liya gaya tha.
-
-Har kadam pe ek OTP chahiye tha.
-
-Har OTP Sunil ji ke phone pe aaya. Aur har OTP, Sunil ji ke takiye ke paas pade phone se, chupchaap **monitor pe** pahunch gaya — Sunil ji ke inbox mein dikhne se pehle hi.
-
-*Payee added. ₹1,95,000 transferred. ₹1,95,000 transferred. ₹24,785…*
-
-Phir joint account. Rekha ji ka.
-
-Anjali ka kamra bagal mein tha. Wo raat ko 2:30 tak padhti thi. Use papa ke kamre se ek halki si *bzzz* sunai di. Phir doosri. Phir teesri.
-
-Usne socha — *papa ka phone. Shayad alarm.*
-
-Wo so gayi.
-
----
-
-### Page 9 — Subah 6 baje
-
-Sunil ji uthe. Phone uthaya. Sab normal.
-
-Na koi missed call. Na koi SMS. Inbox mein kal shaam ke baad kuch nahi.
-
-Chai banai. Shutter uthaya. Agarbatti jalayi.
-
-7:15 pe supplier ka phone aaya. "Sunil ji, ₹4 lakh ka transfer aaj karenge na? Maal kal se pada hai."
-
-"Haan, haan, abhi karta hoon."
-
-Unhone bank app khola.
-
-**Current Account — Available Balance: ₹3,214.60**
-
-Sunil ji ne app band kiya. Phir khola. Phir band kiya.
-
-**₹3,214.60.**
-
-Kal shaam wahan **₹4,18,000** the.
-
-Unke haath se phone gir gaya. Dukaan ke farsh pe, nal aur pipe ke beech.
-
-*(Part 2 mein jaari: "312 log")*
+Khaate mein bache the — **₹412.**
 
 ## Is part ki seekh
 
-**🚩 Is part mein thag ki chaalein**
-1. **Darr + ghadi:** "Account aaj BLOCK hoga", ulti chalti ghadi — taaki aap link ka naam dhyan se na dekho.
-2. **Nakli website:** bank jaisa logo aur rang, lekin link ka naam (domain) bank ka nahi. Thag har din naye naam bana lete hain.
-3. **.apk file:** "KYC app", "e-challan", "shaadi ka card", "bijli bill" — naam kuch bhi, asal mein ek app jo aapke SMS padhta hai aur aapke naam se aage phailta hai.
-4. **Gayab icon, chhupe SMS:** app apna icon chhupa leta hai aur OTP wale SMS aapke dekhne se pehle aage bhej deta hai. Isliye raat ko sab "normal" lagta hai.
+**🚩 Is part mein thug ki chaalein**
+1. **Bharose ka naam:** message aaya apne hi cousin ke number se, apne hi family group mein.
+2. **Sahi waqt:** shaadi ka season — card aana bilkul normal lagta hai.
+3. **.apk file:** naam mein "Shaadi_Card", asal mein ek app. Card kabhi app nahi hota.
+4. **Permission ka jaal:** "card dekhne" ke liye message padhne aur bhejne ki permission — card ko iski kya zaroorat?
+5. **Gayab hona:** app ka icon chhup jaata hai, taaki tum use dhoondh ke hata na sako.
 
 **✅ Bachaav**
-- **Bank kabhi SMS ya chat ke link se KYC nahi karwata.** KYC ke liye branch jao, ya bank ki official app/website khud kholo.
-- **Kabhi bhi link se aayi .apk file install mat karo** — chahe bhejne wala apna hi kyon na ho. Apps sirf Play Store/App Store se.
-- Phone poochhe *"Is file se nuksaan ho sakta hai"* — to **ruk jao.** Wo warning isi din ke liye hai.
-- Koi app **SMS padhne ki ijaazat** maange — mana karo. Bank app ko ye nahi chahiye.
+- **File ka naam poora padho.** Aakhir mein ".apk" ho to mat kholo — chahe bhejne wala koi bhi ho.
+- **Phone ki chetavani maano.** "Ye surakshit nahi hai" — to wahin ruk jao.
+- App **sirf Play Store/App Store** se. Chat mein aayi app kabhi nahi.
 
-**🆘 Agar aapke saath ho jaye**
-1. **Bank ko turant call** (card/passbook pe likha number) — saare khaate, net banking, UPI block
-2. **1930** pe call, aur **cybercrime.gov.in** pe shikayat
-3. Phone ka **internet band** karo; kisi doosre phone se net banking/email ke password badlo
-4. Anjaan app hatao — na hate to phone **factory reset** ke liye kisi bharosemand jaankaar ki madad lo
-5. Apne **contacts ko turant batao** ki aapke naam se aayi file na kholein
-6. Link/number **Sanchar Saathi (Chakshu)** pe report karo
+**🆘 Agar galti se khul gaya**
+1. Turant **internet band** karo (airplane mode)
+2. **Bank ko call** karo — passbook ya card pe likha number — UPI, net banking, card sab block
+3. **1930** pe call, ya **cybercrime.gov.in**
+4. Kisi samajhdaar ko phone dikhao — *Settings → Apps* mein anjaan app dhoondho
