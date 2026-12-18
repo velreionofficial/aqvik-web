@@ -49,7 +49,7 @@ export const deleteAccount: LegalDocument = {
             `Your AI assistant conversations and any memories you approved.`,
             `Your registered devices and notification tokens.`,
             `Error records linked to your account, and your settings.`,
-            `The copy of your data on your phone is removed when you uninstall the app.`,
+            `When you delete in the app, everything AQVIK stored on that phone for your account is removed too. On any other phone, it is removed when you uninstall the app.`,
           ],
         },
       ],

@@ -69,7 +69,7 @@ const sections: readonly LegalSection[] = [
     id: "other-peoples-information",
     heading: "7. Other people's information",
     blocks: [
-      p(`When you enter someone else's name or email — for example to record a loan or invite them to a group — you confirm that you are entitled to do so and that they would reasonably expect it. Do not use invitations to contact people who have not agreed to hear from you.`),
+      p(`When you enter someone else's name, phone number or email — for example to record a loan, add a customer, supplier, driver or staff member, or invite someone to a group — you confirm that you are entitled to do so and that they would reasonably expect it. For your own shop or business, you are responsible for how you use your customers' and staff's details. Do not use invitations, reminders or WhatsApp messages to contact people who have not agreed to hear from you.`),
     ],
   },
   {
@@ -101,7 +101,8 @@ const sections: readonly LegalSection[] = [
     blocks: [
       list(
         `The assistant can be wrong or incomplete. Check anything you intend to rely on.`,
-        `During the beta, the assistant can read and explain your records but cannot create, change or delete them.`,
+        `The assistant can suggest an entry, but nothing is saved, changed or deleted unless you confirm it.`,
+        `If a reply is wrong, offensive or unsafe, use Report under that reply to tell us.`,
         `It does not give personalised financial, investment, tax or legal advice.`,
       ),
     ],
@@ -111,6 +112,7 @@ const sections: readonly LegalSection[] = [
     heading: "11. Reminders, notifications and statements",
     blocks: [
       list(
+        `Bills, invoices and other documents you make in AQVIK are prepared from the details you enter. Check them before you use them; you remain responsible for your GST and other tax filings.`,
         `Bill and other reminders are provided on a best-effort basis. They may be late, may not arrive, or may be based on dates you entered incorrectly. You remain responsible for paying your bills, taxes, premiums and dues on time; AQVIK is not responsible for fines, penalties, lapsed cover or other losses from a missed or late payment.`,
         `Notifications may show names and amounts on your lock screen. You can turn them off.`,
         `Monthly statements are generated on your phone from the entries in AQVIK. They are not bank statements and are not issued by any bank or regulated entity.`,
@@ -207,6 +209,6 @@ export const termsAndConditions: LegalDocument = {
   title: "AQVIK - Terms & Conditions",
   summary: `The agreement between you and AQVIK - including what AQVIK is not, and how agreements between users work.`,
   /** Terms changed on 9 Dec 2026 (grievance officer, Jehanabad courts); Delete Account keeps siteConfig.legal.updated. */
-  updated: "2026-12-09",
+  updated: "2026-12-18",
   sections,
 };

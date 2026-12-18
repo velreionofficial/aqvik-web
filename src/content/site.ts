@@ -72,6 +72,7 @@ export const sectionTabs: readonly NavItem[] = [
 export const moreNav: readonly NavItem[] = [
   { label: "FAQ", href: "/#faq" },
   { label: "Contact", href: "/contact" },
+  { label: "Sign in", href: "/app/login" },
 ] as const;
 
 /** Every "Join the beta" button points here (homepage section 8). */

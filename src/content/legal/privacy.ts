@@ -2,14 +2,14 @@ import type { LegalDocument } from "@/content/legal/types";
 
 /**
  * Verbatim copy of the in-app Privacy Policy
- * (apps/mobile/src/features/settings/legalContent.ts @ b7dd852).
+ * (apps/mobile/src/features/settings/legalContent.ts, S46 - 18 December 2026).
  * Do not reword. Change the app first, then copy it here word for word.
  */
 export const privacyPolicy: LegalDocument = {
   title: "AQVIK - Privacy Policy",
   summary: "What AQVIK collects, why, who sees it, how long it is kept, and your rights.",
   /** Privacy only; Terms and Delete Account keep siteConfig.legal.updated. */
-  updated: "2026-12-09",
+  updated: "2026-12-18",
   sections: [
     {
       id: "who-we-are",
@@ -53,10 +53,19 @@ export const privacyPolicy: LegalDocument = {
           type: "paragraph",
           text: `We treat your financial records as sensitive personal data.`,
         },
+        { type: "subheading", text: "Your shop, business or transport work" },
+        {
+          type: "paragraph",
+          text: `If you use AQVIK for a shop or a transport business, you may also record: customers, suppliers, drivers and staff (names, and phone numbers if you add them), credit given and received, trips, rates and materials, items you sell with their prices, barcodes, batches and expiry dates, your business details for bills (name, address, GSTIN, bank details), invoices and other bills you make, photos of bills or challans, and customer rewards.`,
+        },
+        {
+          type: "paragraph",
+          text: `Customers, drivers and staff you add, and the entries linked to them, are stored in your account on our servers so they work across your devices. Your profiles (Personal, Shop, Transport and so on), business details, items and stock, vehicles, trips, monthly vehicle contracts, saved bills, staff and rewards are also kept in your account on our servers, per profile, so they survive a lost phone and can be opened when you sign in on aqvik.com. Bill and receipt photos up to 2 MB are kept there too; bigger photos, the owner PIN and profile PINs stay only on your phone. When your account is signed in on a phone or browser it has not used before, we email you so you can act if it was not you. When you sign in on aqvik.com, the website keeps your session in two secure cookies that page scripts cannot read; signing out removes them.`,
+        },
         { type: "subheading", text: "Information about other people" },
         {
           type: "paragraph",
-          text: `When you record money you lend, borrow or split, you may enter the name of another person, and when you invite someone to a loan agreement or a group you enter their email address. We use this only to provide the feature you asked for. Please only enter details of people who would expect you to — see our Terms.`,
+          text: `When you record money you lend, borrow or split, or add a customer, supplier, driver or staff member, you may enter another person's name and phone number, and when you invite someone to a loan agreement or a group you enter their email address. We use this only to provide the feature you asked for, and we never contact these people ourselves. When you send a payment reminder or a rate list on WhatsApp, it is sent from your own WhatsApp, by you. Please only enter details of people who would expect you to keep them — see our Terms.`,
         },
         { type: "subheading", text: "Your conversations with the AI assistant" },
         {
@@ -108,7 +117,8 @@ export const privacyPolicy: LegalDocument = {
         {
           type: "list",
           items: [
-            `We do not read your SMS, your contacts, your precise location, your camera, your microphone, or other apps.`,
+            `We do not read your SMS, your contacts, your precise location, your microphone, or other apps.`,
+            `The camera is used only when you choose to scan a barcode or take a photo of a bill. Barcodes are read on your phone; photos stay on your phone and are not uploaded.`,
             `We do not currently use any third-party analytics or crash-reporting service in the app. The website uses Vercel Web Analytics, as described in section 3. If we add any other service, we will update this policy before it goes live.`,
           ],
         },
@@ -162,7 +172,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `The app asks for one permission: notifications, and only if you choose to allow them. It does not use the camera, microphone, contacts, location or SMS.`,
+          text: `The app can ask for two permissions, each only when you first use the feature that needs it: notifications, and the camera (to scan barcodes or photograph a bill). It does not use the microphone, contacts, location or SMS. You can refuse or withdraw either permission in your device settings; the rest of the app keeps working.`,
         },
         {
           type: "paragraph",
@@ -176,7 +186,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `AQVIK works offline. A copy of your records is stored on your phone in the app's private storage and synchronised with our servers when you are online. This copy is not separately encrypted by AQVIK, so protecting your phone with a screen lock matters.`,
+          text: `AQVIK works offline. A copy of your records is stored on your phone in the app's private storage and synchronised with our servers when you are online. This copy is not separately encrypted by AQVIK, so protecting your phone with a screen lock matters. When you delete your account in the app, this phone's copy is deleted too.`,
         },
         {
           type: "paragraph",
@@ -194,15 +204,16 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `The AI assistant answers questions about your own records. To do that, the relevant part of your question and records is sent to our AI model provider, a third-party AI model provider, which processes it to produce a reply.`,
+          text: `The AI assistant answers questions about your own records. To do that, the relevant part of your question and records is sent to our AI model provider, Groq, Inc., which processes it in the United States to produce a reply.`,
         },
         {
           type: "list",
           items: [
             `Only the data needed to answer the question in front of it is sent.`,
-            `Your records are not used by us, or by our provider under our agreement, to train AI models.`,
-            `During the beta, the assistant cannot create, change or delete your financial records. It can only read and explain them.`,
+            `Your records are not used by us, or by our provider under its terms with us, to train AI models.`,
+            `The assistant can suggest an entry, but nothing is saved, changed or deleted unless you confirm it.`,
             `AI replies can be wrong. They are information, not financial advice.`,
+            `You can report any AI reply from inside the app. A report sends us your reason, any note you add and the text of that reply, so we can review it; it is deleted with your account.`,
           ],
         },
       ],
@@ -224,7 +235,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "paragraph",
-          text: `We process your personal data on the basis of your consent, given when you create an account and when you turn on optional features, and for the legitimate uses permitted by the Digital Personal Data Protection Act, 2023. We do not use your data for advertising and we do not sell it.`,
+          text: `We process your personal data on the basis of your consent, given when you create an account (we record the date and which version of this policy and our Terms you agreed to) and when you turn on optional features, and for the legitimate uses permitted by the Digital Personal Data Protection Act, 2023. We do not use your data for advertising and we do not sell it.`,
         },
       ],
     },
@@ -243,7 +254,7 @@ export const privacyPolicy: LegalDocument = {
             `Vercel — website hosting and aggregate website analytics.`,
             `Brevo — transactional email (for example sign-up and password emails).`,
             `Expo and Google (Firebase Cloud Messaging) — delivery of push notifications.`,
-            `our AI model provider — processing AI assistant requests.`,
+            `Groq, Inc. (United States) — processing AI assistant requests.`,
             `Google Play — app distribution and, if we introduce paid features, billing.`,
           ],
         },
@@ -267,7 +278,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "paragraph",
-          text: `Deletion removes your profile, financial records, AI conversations and saved memories, devices and notification tokens, error records linked to you, and your settings. The copy of your data on your phone is removed when you uninstall the app. There are three exceptions:`,
+          text: `Deletion removes your profile, financial records, AI conversations and saved memories, reports and feedback you sent, devices and notification tokens, error records linked to you, and your settings. When you delete in the app, everything AQVIK stored on that phone for your account is removed as well; on any other phone it is removed when you uninstall the app. There are three exceptions:`,
         },
         {
           type: "list",
@@ -293,13 +304,15 @@ export const privacyPolicy: LegalDocument = {
             `Data is encrypted in transit using TLS.`,
             `Data stored on our servers is protected by our hosting provider's encryption and access controls.`,
             `Passwords are hashed; each device is registered to your account and can be removed from Settings.`,
-            `Repeated failed sign-in attempts are rate limited.`,
+            `Repeated failed sign-in attempts are rate limited, and an account is locked for a while after several wrong passwords.`,
+            `Finishing a sign-up or a password reset needs the code sent to your email.`,
+            `In shop staff mode, the owner PIN is locked for a while after several wrong tries.`,
             `Money is stored as exact whole numbers of paise, and financial history is append-only so changes stay auditable.`,
           ],
         },
         {
           type: "paragraph",
-          text: `No system is perfectly secure. If a personal data breach occurs, we will inform affected users and the Data Protection Board of India as the law requires.`,
+          text: `No system is perfectly secure. If a personal data breach occurs, we will inform affected users and the Data Protection Board of India as the law requires, and report cyber security incidents to CERT-In as required under the Information Technology Act, 2000.`,
         },
       ],
     },
@@ -334,7 +347,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `AQVIK is only for people aged 18 or over. We do not knowingly process the personal data of children. If you believe a child has created an account, write to support@aqvik.com and we will delete it.`,
+          text: `AQVIK is only for people aged 18 or over, and we ask you to confirm this when you sign up. We do not knowingly process the personal data of children. If you believe a child has created an account, write to support@aqvik.com and we will delete it.`,
         },
       ],
     },
@@ -344,7 +357,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `Our service providers may store or process data outside India, including in the regions where our hosting provider operates. We only transfer data to countries that are not restricted by the Government of India under the Digital Personal Data Protection Act, 2023.`,
+          text: `Our service providers may store or process data outside India, including in the regions where our hosting provider operates and, for AI assistant requests, in the United States. We only transfer data to countries that are not restricted by the Government of India under the Digital Personal Data Protection Act, 2023.`,
         },
       ],
     },

@@ -1,0 +1,106 @@
+/**
+ * AQVIK on the web - making a trip or a supply bill exactly as the app does
+ * (S45): the same record shape in the profile's file, and the same money
+ * entries with the same tags, so the phone treats them as its own. Pure.
+ */
+import { PROFILE_TAG_PREFIX, SHOP_TAG, isLegacy, type Profile } from "./profiles.ts";
+import { rupeesToPaise } from "./profiles.ts";
+
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+export const tripNumber = (seq: number) => `T-${String(Math.max(1, seq)).padStart(4, "0")}`;
+export function financialYear(isoDate: string): string {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  const start = month >= 4 ? year : year - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+export const supplyBillNumber = (isoDate: string, seq: number) => `SB/${financialYear(isoDate)}/${String(Math.max(1, seq)).padStart(4, "0")}`;
+
+/** The business tags of an entry, plus the profile's own for a second business. */
+export function businessTags(profile: Profile, extra: string[]): string[] {
+  const tags = [SHOP_TAG, ...extra];
+  return isLegacy(profile) ? tags : [...tags, `${PROFILE_TAG_PREFIX}${profile.id}`];
+}
+
+export interface PlannedEntry { type: "income" | "lend"; amount: number; accountId?: string; borrowLendId?: string; note: string; tags: string[] }
+
+export interface TripInput {
+  date: string; vehicleId: string; customerId: string; customerName: string;
+  from: string; to: string; material: string; quantity: string; unit: string; rate: string;
+  freight: string; freightMode: "received" | "credit" | "later"; accountId: string; rst: string; challan: string;
+}
+
+export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "account" | null;
+
+export function tripProblem(t: TripInput): TripProblem {
+  if (!t.from.trim() || !t.to.trim()) return "route";
+  const freight = t.freight.trim() === "" ? 0 : rupeesToPaise(t.freight);
+  if (freight === null || (t.freightMode !== "later" && freight <= 0)) return "freight";
+  if (t.freightMode === "credit" && !t.customerId) return "creditNeedsCustomer";
+  if (t.freightMode === "received" && !t.accountId) return "account";
+  return null;
+}
+
+/** The trip record (as the app's tripStore writes it) and its money entries (as planTripEvents plans them). */
+export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newId()) {
+  const trip: Record<string, unknown> = {
+    id, number: tripNumber(seq), date: t.date, vehicleId: t.vehicleId, customerId: t.customerId, customerName: t.customerName,
+    driverId: "", khalasiId: "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
+    unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: {}, freight: t.freight.trim(), status: "open",
+    ...(t.rst.trim() ? { rst: t.rst.trim() } : {}), ...(t.challan.trim() ? { challan: t.challan.trim() } : {}),
+    createdAt: new Date().toISOString(),
+  };
+  const tags = businessTags(profile, [
+    ...(t.vehicleId ? [`veh:${t.vehicleId}`] : []), ...(t.customerId ? [`cust:${t.customerId}`] : []), `trip:${id}`,
+  ]);
+  const label = `${trip.number as string} ${t.from.trim()} - ${t.to.trim()}`;
+  const freight = rupeesToPaise(t.freight) ?? 0;
+  const entries: PlannedEntry[] = [];
+  if (t.freightMode === "received" && freight > 0) entries.push({ type: "income", amount: freight, accountId: t.accountId, note: `Freight ${label}`, tags });
+  if (t.freightMode === "credit" && freight > 0) entries.push({ type: "lend", amount: freight, borrowLendId: t.customerId, note: `Freight on credit ${label}`, tags });
+  return { trip, entries };
+}
+
+export interface BillLineInput { date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string }
+
+/** quantity x rate in paise, or null when either is not a number. */
+export function linePaise(l: BillLineInput): number | null {
+  const q = Number(l.quantity.replace(/,/g, ""));
+  const r = Number(l.rate.replace(/,/g, ""));
+  if (!Number.isFinite(q) || !Number.isFinite(r) || q <= 0 || r <= 0) return null;
+  return Math.round(Math.round(q * 1000) * Math.round(r * 100) / 1000);
+}
+
+export function buildBill(input: { date: string; customerId: string; customerName: string; notes: string; lines: BillLineInput[] }, seq: number, profile: Profile, id = newId()) {
+  const lines = input.lines.filter((l) => linePaise(l) !== null).map((l) => ({
+    id: newId(), date: l.date || input.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton",
+    rate: l.rate.trim(), amount: ((linePaise(l) as number) / 100).toFixed(2), extra: {},
+    ...(l.rst.trim() ? { rst: l.rst.trim() } : {}), ...(l.vehicle.trim() ? { vehicle: l.vehicle.trim().toUpperCase() } : {}), ...(l.place.trim() ? { place: l.place.trim() } : {}),
+  }));
+  const total = input.lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
+  const bill = {
+    id, number: supplyBillNumber(input.date, seq), date: input.date, customerId: input.customerId, customerName: input.customerName,
+    columns: [] as string[], lines, notes: input.notes.trim(), status: "issued" as const, createdAt: new Date().toISOString(),
+  };
+  const entry: PlannedEntry = {
+    type: "lend", amount: total, borrowLendId: input.customerId, note: `Supply bill ${bill.number}`,
+    tags: businessTags(profile, [`cust:${input.customerId}`, `sbill:${id}`]),
+  };
+  return { bill, entry, totalPaise: total };
+}
+
+/** The phone's own way in for entries (POST /sync/push), one batch. */
+export function pushBody(entries: PlannedEntry[], newUuid: () => string) {
+  const now = new Date().toISOString();
+  return {
+    deviceId: "aqvik-web",
+    items: entries.map((e) => ({
+      isDeleted: false,
+      event: {
+        id: newUuid(), type: e.type, amount: e.amount, ...(e.accountId ? { accountId: e.accountId } : {}),
+        ...(e.borrowLendId ? { borrowLendId: e.borrowLendId } : {}), note: e.note.slice(0, 500), tags: e.tags.slice(0, 20),
+        occurredAt: now, createdAt: now, source: "manual" as const,
+      },
+    })),
+  };
+}
