@@ -6,7 +6,7 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 export function tabsFor(packId: PackId): Tab[] {
@@ -15,6 +15,13 @@ export function tabsFor(packId: PackId): Tab[] {
   // S61: service and workshop businesses work in job cards; shops and workshops see their purchases; every business marks staff attendance.
   if (packId === "service") return ["Overview", "Job cards", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "maker") return ["Overview", "Job cards", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+  // S75: a dairy keeps its milk register.
+  if (packId === "dairy") return ["Overview", "Milk", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  // S76/S79: a contractor's sites (money and hazri), material and labour.
+  if (packId === "contractor") return ["Overview", "Sites", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+  // S77: counter shops keep bills, purchases and staff; a mobile shop also repairs on job cards.
+  if (packId === "mobile") return ["Overview", "Job cards", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+  if (packId === "medical" || packId === "garment" || packId === "dhaba" || packId === "wholesale" || packId === "hardware") return ["Overview", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "transport") return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Attendance", "Report", "Calculators", "Business"];
   return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"];
 }

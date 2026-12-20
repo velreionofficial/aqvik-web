@@ -19,6 +19,8 @@ import { tabsFor, calculatorsFor, type Tab } from "@/lib/app/tabs";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
 import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
+import { litres, monthFileName, monthRows, parseEntries, parseMembers } from "@/lib/app/dairy";
+import { daysText, parseHazri, parseSites, siteMoney, withHazriIn, workerLines, type HazriMark } from "@/lib/app/sites";
 import {
   billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
   withNewWork, withWorkPaid, workProblem, workSummary, type WorkDraft, type WorkItem,
@@ -286,6 +288,15 @@ export function Dashboard() {
       ) : null}
 
       {shown === "Purchases" ? <Purchases file={doc(folder, "purchases.json")?.body} /> : null}
+
+      {shown === "Sites" ? (
+        <Sites folder={folder} sitesFile={doc(folder, "sites.json")?.body} hazriFile={doc(folder, "site-hazri.json")?.body}
+          hazriRev={doc(folder, "site-hazri.json")?.rev ?? 0} entries={myEntries} onDone={load} />
+      ) : null}
+
+      {shown === "Milk" ? (
+        <Milk members={doc(folder, "dairy-members.json")?.body} month={localToday().slice(0, 7)} monthDoc={(m: string) => doc(folder, monthFileName(m))?.body} />
+      ) : null}
 
       {shown === "Attendance" ? (
         <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
@@ -956,6 +967,141 @@ function JobCards({ profile, folder, file, rev, customers, accounts, onDone }: {
 }
 
 /* ---- S61: purchases a shop entered in the app, read here ---- */
+
+/* ---- S79: a contractor's sites, from the app's "sites.json"; hazri can be marked here (the app's "site-hazri.json"). ---- */
+function Sites({ folder, sitesFile, hazriFile, hazriRev, entries, onDone }: {
+  folder: string; sitesFile: unknown; hazriFile: unknown; hazriRev: number; entries: Entry[]; onDone: () => void;
+}) {
+  const sites = parseSites(sitesFile);
+  const hazri = parseHazri(hazriFile);
+  const today = localToday();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [date, setDate] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const open = sites.find((x) => x.id === openId) ?? null;
+  const MARK: Record<HazriMark, string> = { P: "Full day", H: "Half day", A: "Absent" };
+
+  async function mark(siteId: string, staffId: string, m: HazriMark) {
+    setBusy(true); setMsg(null);
+    try {
+      const current = parseHazri(hazriFile)[siteId]?.[date]?.[staffId];
+      const ok = await saveFresh(folder, "site-hazri.json", hazriFile, hazriRev, (f) => ({ next: withHazriIn(f, siteId, date, staffId, current === m ? null : m), result: true }));
+      setMsg(ok ? null : "Could not save."); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  if (sites.length === 0) {
+    return <Card title="Sites"><p className="text-sm text-muted">No sites yet. Add a site in the AQVIK app; its expenses, running bills, payments and labour hazri show here.</p></Card>;
+  }
+  const ordered = [...sites].sort((a, b) => (a.status === b.status ? b.startDate.localeCompare(a.startDate) : a.status === "running" ? -1 : 1));
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <Card title={`Sites (${sites.length})`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted"><tr><th className="py-2">Site</th><th>Client</th><th className="text-right">Billed + received</th><th className="text-right">Spent</th><th className="text-right">Wages owed</th><th className="text-right">Profit</th><th /></tr></thead>
+            <tbody>
+              {ordered.map((site) => {
+                const m = siteMoney(site, entries, hazri);
+                return (
+                  <tr key={site.id} className="border-t border-hairline">
+                    <td className="py-2">{site.name}{site.status === "done" ? " (finished)" : ""}</td><td>{site.clientName || "-"}</td>
+                    <td className="text-right">{formatRupees(m.earnedPaise)}</td><td className="text-right">{formatRupees(m.spentPaise)}</td>
+                    <td className="text-right">{formatRupees(m.labourDuePaise)}</td>
+                    <td className={`text-right ${m.profitPaise < 0 ? "text-red-400" : ""}`}>{formatRupees(m.profitPaise)}</td>
+                    <td className="text-right"><button className="text-primary" onClick={() => setOpenId(openId === site.id ? null : site.id)}>{openId === site.id ? "Close" : "Open"}</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      {open ? (() => {
+        const m = siteMoney(open, entries, hazri);
+        const lines = workerLines(open, hazri, entries);
+        const day = hazri[open.id]?.[date] ?? {};
+        return (
+          <Card title={open.name}>
+            <div className="mb-4 grid gap-3 sm:grid-cols-3">
+              <Stat label="Received from client" value={formatRupees(m.receivedPaise)} />
+              <Stat label="Running bills (credit)" value={formatRupees(m.billedPaise)} />
+              <Stat label={m.contractLeftPaise === null ? "Spent" : "Still to bill on contract"} value={formatRupees(m.contractLeftPaise === null ? m.spentPaise : m.contractLeftPaise)} />
+            </div>
+            <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Hazri for<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} className={input} /></label>
+            {lines.length === 0 ? <p className="text-sm text-muted">No labour on this site yet. Add workers to the site in the AQVIK app.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{date === today ? "Today" : date}</th><th className="text-right">Days</th><th className="text-right">Earned</th><th className="text-right">Paid</th><th className="text-right">Due</th></tr></thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.worker.staffId} className="border-t border-hairline">
+                        <td className="py-2">{l.worker.name}</td>
+                        <td className="whitespace-nowrap">
+                          {(["P", "H", "A"] as HazriMark[]).map((mk) => (
+                            <button key={mk} disabled={busy} onClick={() => void mark(open.id, l.worker.staffId, mk)}
+                              className={`mr-1 rounded-full border px-3 py-1 text-xs ${day[l.worker.staffId] === mk ? "border-primary bg-primary text-black" : "border-hairline"}`}>{MARK[mk]}</button>
+                          ))}
+                        </td>
+                        <td className="text-right">{daysText(l.halves)}</td><td className="text-right">{formatRupees(l.earnedPaise)}</td>
+                        <td className="text-right">{formatRupees(l.paidPaise)}</td><td className="text-right">{formatRupees(Math.max(0, l.duePaise))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {msg ? <p className="mt-2 text-sm text-red-400">{msg}</p> : null}
+            <p className="mt-3 text-xs text-muted">Wages and running bills are written from the AQVIK app, so they land in the khata and the books together.</p>
+          </Card>
+        );
+      })() : null}
+    </div>
+  );
+}
+
+/* ---- S75: the milk register (dairy profiles), read from the app's dairy files. Bills are made in the app. ---- */
+function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: unknown; month: string; monthDoc: (month: string) => unknown }) {
+  const [month, setMonth] = useState(thisMonth);
+  const { members, bills } = parseMembers(membersFile);
+  const rows = monthRows(members, bills, parseEntries(monthDoc(month)));
+  const sold = rows.filter((r) => r.member.direction === "sell");
+  const bought = rows.filter((r) => r.member.direction === "buy");
+  const sum = (list: typeof rows, key: "ml" | "amountPaise" | "openPaise") => list.reduce((s, r) => s + r[key], 0);
+  const table = (title: string, list: typeof rows) => (
+    <Card title={title}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th className="text-right">Days</th><th className="text-right">Litres</th><th className="text-right">Amount</th><th className="text-right">Not billed</th><th>Last bill up to</th></tr></thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.member.partyId} className="border-t border-hairline">
+                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}</td><td className="text-right">{r.days}</td>
+                <td className="text-right">{litres(r.ml)}</td><td className="text-right">{formatRupees(r.amountPaise)}</td>
+                <td className="text-right">{formatRupees(r.openPaise)}</td><td>{r.lastBillTo || "-"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <label className="grid max-w-xs gap-1 text-xs text-muted">Month<input type="month" value={month} max={thisMonth} onChange={(e) => setMonth(e.target.value || thisMonth)} className={input} /></label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Milk sold" value={`${litres(sum(sold, "ml"))} L`} />
+        <Stat label="Sales this month" value={formatRupees(sum(sold, "amountPaise"))} />
+        <Stat label="Milk bought" value={`${litres(sum(bought, "ml"))} L · ${formatRupees(sum(bought, "amountPaise"))}`} />
+      </div>
+      {rows.length === 0 ? <Card title="Milk"><p className="text-sm text-muted">No milk written for this month. The morning and evening round is kept in the AQVIK app; bills are made there and go to the khata.</p></Card> : null}
+      {sold.length > 0 ? table("Customers", sold) : null}
+      {bought.length > 0 ? table("Farmers", bought) : null}
+    </div>
+  );
+}
 
 function Purchases({ file }: { file: unknown }) {
   const rows = readPurchases(file);
