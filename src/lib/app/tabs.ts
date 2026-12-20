@@ -6,15 +6,17 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 export function tabsFor(packId: PackId): Tab[] {
   if (packId === "salaried" || packId === "student") return ["Overview", "Entries", "Customers", "Report", "Calculators"];
   if (packId === "freelance") return ["Overview", "Client work", "Entries", "Customers", "Report", "Calculators", "Business"];
-  // Service and workshop businesses work in job cards, kept in the app; here: their money, customers and report.
-  if (packId === "service" || packId === "maker") return ["Overview", "Entries", "Customers", "Report", "Calculators", "Business"];
-  return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Report", "Calculators", "Business"];
+  // S61: service and workshop businesses work in job cards; shops and workshops see their purchases; every business marks staff attendance.
+  if (packId === "service") return ["Overview", "Job cards", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  if (packId === "maker") return ["Overview", "Job cards", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+  if (packId === "transport") return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Attendance", "Report", "Calculators", "Business"];
+  return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"];
 }
 
 /** The aqvik.com calculators that fit each kind of profile, most useful first. */

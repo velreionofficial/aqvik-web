@@ -16,6 +16,9 @@ import {
 } from "@/lib/app/profiles";
 import { biggestSpends, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
 import { tabsFor, calculatorsFor, type Tab } from "@/lib/app/tabs";
+import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
+import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
+import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
 import {
   billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
   withNewWork, withWorkPaid, workProblem, workSummary, type WorkDraft, type WorkItem,
@@ -272,6 +275,17 @@ export function Dashboard() {
 
       {shown === "Client work" ? (
         <ClientWork profile={active} folder={folder} file={workDoc?.body} rev={workDoc?.rev ?? 0} clients={myParties} accounts={myAccounts} onDone={load} />
+      ) : null}
+
+      {shown === "Job cards" ? (
+        <JobCards profile={active} folder={folder} file={doc(folder, "jobs.json")?.body} rev={doc(folder, "jobs.json")?.rev ?? 0} customers={myParties} accounts={myAccounts} onDone={load} />
+      ) : null}
+
+      {shown === "Purchases" ? <Purchases file={doc(folder, "purchases.json")?.body} /> : null}
+
+      {shown === "Attendance" ? (
+        <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
+          staff={list<{ id: string; name: string; role?: string; salary?: string }>("staff.json")} onDone={load} />
       ) : null}
 
       {shown === "Report" ? <Report profile={active} entries={myEntries} /> : null}
@@ -785,5 +799,247 @@ function Report({ profile, entries }: { profile: Profile; entries: Entry[] }) {
       </Card>
       <button onClick={print} className="justify-self-start rounded-xl bg-primary px-4 py-2 font-medium text-black">Print / PDF</button>
     </div>
+  );
+}
+
+/* ---- S61: job cards (service and workshop profiles), the same "jobs.json" the app keeps ---- */
+
+function JobCards({ profile, folder, file, rev, customers, accounts, onDone }: {
+  profile: Profile; folder: string; file: unknown; rev: number; customers: Party[]; accounts: Account[]; onDone: () => void;
+}) {
+  const today = localToday();
+  const jobs = orderJobs(readJobsFile(file).items, today);
+  const counts = jobCounts(jobs, today);
+  const book = tagsFor(profile) ?? ["book:shop"];
+  const blank: JobDraft = { date: today, customerId: "", customerName: "", phone: "", title: "", details: "", dueDate: "", estimate: "", advance: "", accountId: "" };
+  const [draft, setDraft] = useState<JobDraft>(blank);
+  const [delivering, setDelivering] = useState<Job | null>(null);
+  const [finalText, setFinalText] = useState("");
+  const [mode, setMode] = useState<PayMode>("cash");
+  const [accountId, setAccountId] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const PROBLEM = { title: "Write what the job is.", customer: "Choose or type the customer.", estimate: "Enter the estimate in rupees.", advance: "The advance cannot be more than the estimate.", due: "The promised date must be on or after today's date.", account: "Choose the account the advance went into." };
+  const DELIVER = { final: "Enter the final bill (not less than the advance).", account: "Choose the account the money came into.", customer: "Udhaar needs a saved customer." };
+  const label: Record<string, string> = { received: "In work", ready: "Ready", delivered: "Delivered", cancelled: "Cancelled" };
+
+  async function post(ev: JobEvent): Promise<string | null> {
+    const res = await api<{ id?: string }>("financial-events", { method: "POST", body: { ...ev, occurredAt: new Date().toISOString() } });
+    return res.status < 300 ? (res.data?.id ?? "") : null;
+  }
+
+  async function add() {
+    const problem = jobProblem(draft);
+    if (problem) { setMsg(PROBLEM[problem]); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const now = new Date().toISOString();
+      const saved = await saveFresh(folder, "jobs.json", file, rev, (f) => withNewJob(f, draft, id, now));
+      if (!saved) { setMsg("Could not save."); return; }
+      const adv = planAdvance(saved, draft.accountId, book);
+      if (adv) {
+        const eventId = await post(adv);
+        if (eventId === null) { setMsg(`${saved.number} saved, but the advance could not be added. Add it as an entry.`); onDone(); return; }
+        // Remember the advance's entry on the job, as the app does (the file changed just now, so this saves on the server's copy).
+        if (eventId) await saveFresh(folder, "jobs.json", file, rev, (f) => ({ next: withJobChange(f, saved.id, (j) => ({ ...j, eventIds: [...j.eventIds, eventId] }), new Date().toISOString()) ?? f, result: true }));
+      }
+      setDraft(blank); setMsg(`Saved as ${saved.number}. It reaches the phone on its next sync.`); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  async function setStatus(job: Job, status: "ready" | "cancelled") {
+    setBusy(true); setMsg(null);
+    try {
+      const now = new Date().toISOString();
+      const ok = await saveFresh(folder, "jobs.json", file, rev, (f) => ({ next: withJobChange(f, job.id, (j) => ({ ...j, status, ...(status === "ready" ? { readyAt: now } : {}) }), now) ?? f, result: true }));
+      setMsg(ok ? (status === "ready" ? `${job.number} is ready.` : `${job.number} cancelled.`) : "Could not save."); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  async function deliver() {
+    if (!delivering) return;
+    const problem = deliverProblem(delivering, finalText, mode, accountId);
+    if (problem) { setMsg(DELIVER[problem]); return; }
+    const finalPaise = toPaise(finalText) ?? 0;
+    setBusy(true); setMsg(null);
+    try {
+      // The money first: the job only says "delivered" once the balance is in the books.
+      const ev = planDelivery(delivering, finalPaise, mode, accountId, book);
+      const eventId = ev ? await post(ev) : "";
+      if (eventId === null) { setMsg("Could not save the payment."); return; }
+      const now = new Date().toISOString();
+      const ok = await saveFresh(folder, "jobs.json", file, rev, (f) => ({ next: withJobChange(f, delivering.id, (j) => ({ ...j, status: "delivered", finalPaise, deliveredAt: now, eventIds: eventId ? [...j.eventIds, eventId] : j.eventIds }), now) ?? f, result: true }));
+      setMsg(ok ? `${delivering.number} delivered.` : "The money is saved, but the job could not be marked delivered. Refresh and mark it again.");
+      setDelivering(null); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="In work" value={String(counts.open)} />
+        <Stat label="Ready to hand over" value={String(counts.ready)} />
+        <Stat label="Late" value={String(counts.late)} />
+      </div>
+
+      {delivering ? (
+        <Card title={`Hand over ${delivering.number}: ${delivering.title}`}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input value={finalText} onChange={(e) => setFinalText(e.target.value)} inputMode="decimal" placeholder="Final bill (₹)" className={input} />
+            <select value={mode} onChange={(e) => setMode(e.target.value as PayMode)} className={input}>
+              <option value="cash">Paid in cash</option><option value="upi">Paid by UPI</option><option value="udhaar">On udhaar</option>
+            </select>
+            {mode !== "udhaar" ? (
+              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
+                <option value="">Received in...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            ) : <span />}
+          </div>
+          <p className="mt-2 text-xs text-muted">Advance taken: {formatRupees(delivering.advancePaise)}. Still to pay: {formatRupees(balanceOf(toPaise(finalText) ?? 0, delivering.advancePaise))}</p>
+          <div className="mt-3 flex gap-2">
+            <button disabled={busy} onClick={() => void deliver()} className="rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Hand over</button>
+            <button onClick={() => setDelivering(null)} className="rounded-xl border border-hairline px-4 py-2">Cancel</button>
+          </div>
+        </Card>
+      ) : null}
+
+      <Card title={`Jobs (${jobs.length})`}>
+        {jobs.length === 0 ? <p className="text-sm text-muted">No jobs yet. Add the first one below.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Job</th><th>Customer</th><th>What</th><th>Due</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {jobs.slice(0, 200).map((j) => (
+                  <tr key={j.id} className="border-t border-hairline">
+                    <td className="py-2">{j.number}</td><td>{j.customerName}</td><td className="max-w-[24ch] truncate">{j.title}</td>
+                    <td className={isLate(j, today) ? "text-red-400" : ""}>{j.dueDate}</td><td>{label[j.status]}</td>
+                    <td className="whitespace-nowrap py-1 text-right">
+                      {j.status === "received" ? <button disabled={busy} onClick={() => void setStatus(j, "ready")} className="text-primary">Mark ready</button> : null}
+                      {j.status === "received" || j.status === "ready" ? <button disabled={busy} onClick={() => { setDelivering(j); setFinalText(j.estimate); }} className="ml-3 text-primary">Hand over</button> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Take in a job">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <select value={draft.customerId} onChange={(e) => { const c = customers.find((x) => x.id === e.target.value); setDraft({ ...draft, customerId: c?.id ?? "", customerName: c?.name ?? "", phone: c?.phone ?? "" }); }} className={input}>
+            <option value="">Customer: type a name</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {draft.customerId === "" ? <input value={draft.customerName} onChange={(e) => setDraft({ ...draft, customerName: e.target.value })} placeholder="Customer name" maxLength={60} className={input} /> : <span />}
+          <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="What job (2 shirts silai, phone screen...)" maxLength={80} className={input} />
+          <input value={draft.details} onChange={(e) => setDraft({ ...draft, details: e.target.value })} placeholder="Details (size, problem, colour)" maxLength={200} className={input} />
+          <input value={draft.estimate} onChange={(e) => setDraft({ ...draft, estimate: e.target.value })} placeholder="Estimate (₹)" inputMode="decimal" className={input} />
+          <label className="grid gap-1 text-xs text-muted">Promised for (optional)<input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} className={input} /></label>
+          <input value={draft.advance} onChange={(e) => setDraft({ ...draft, advance: e.target.value })} placeholder="Advance taken (₹, optional)" inputMode="decimal" className={input} />
+          <select value={draft.accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })} className={input}>
+            <option value="">Advance went into...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </div>
+        <button disabled={busy} onClick={() => void add()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save job</button>
+        {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
+      </Card>
+    </div>
+  );
+}
+
+/* ---- S61: purchases a shop entered in the app, read here ---- */
+
+function Purchases({ file }: { file: unknown }) {
+  const rows = readPurchases(file);
+  const month = localToday().slice(0, 7);
+  const m = purchaseMonth(rows, month);
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Bought this month" value={formatRupees(m.totalPaise)} />
+        <Stat label="GST you can claim" value={formatRupees(m.claimableGstPaise)} />
+        <Stat label="Still owed to suppliers" value={formatRupees(m.udhaarPaise)} />
+      </div>
+      <Card title={`Purchases (${rows.length})`}>
+        {rows.length === 0 ? <p className="text-sm text-muted">No purchases yet. Enter them in the AQVIK app: it also adds the items to your stock.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">No.</th><th>Date</th><th>Supplier</th><th>Their bill</th><th className="text-right">GST</th><th className="text-right">Total</th></tr></thead>
+              <tbody>
+                {rows.slice(0, 300).map((r) => (
+                  <tr key={r.id} className="border-t border-hairline">
+                    <td className="py-2">{r.number}</td><td>{r.date}</td><td>{r.supplierName}{r.mode === "udhaar" ? " (udhaar)" : ""}</td><td>{r.billNumber}</td>
+                    <td className="text-right">{formatRupees(r.gstPaise)}</td><td className="text-right">{formatRupees(r.totalPaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted">GST can be claimed only on bills from suppliers with a GSTIN. To add a purchase, use the app, so the stock moves too.</p>
+      </Card>
+    </div>
+  );
+}
+
+/* ---- S61: staff attendance, marked here or in the app; the month's pay as it stands ---- */
+
+function Attendance({ folder, file, rev, staff, onDone }: {
+  folder: string; file: unknown; rev: number; staff: Array<{ id: string; name: string; role?: string; salary?: string }>; onDone: () => void;
+}) {
+  const today = localToday();
+  const [date, setDate] = useState(today);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const marks = parseMarks(file);
+  const month = date.slice(0, 7);
+  const MARK: Record<Mark, string> = { P: "Present", A: "Absent", H: "Half day" };
+
+  async function mark(id: string, m: Mark) {
+    setBusy(true); setMsg(null);
+    try {
+      const ok = await saveFresh(folder, "attendance.json", file, rev, (f) => ({ next: withMarkIn(f, id, date, m), result: true }));
+      setMsg(ok ? null : "Could not save."); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Card title="Attendance">
+      {staff.length === 0 ? <p className="text-sm text-muted">No staff yet. Add a driver or worker in the AQVIK app.</p> : (
+        <>
+          <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Day<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} className={input} /></label>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{date === today ? "Today" : date}</th><th className="text-right">Pay this month</th></tr></thead>
+              <tbody>
+                {staff.map((s) => {
+                  const current = marks[s.id]?.[date];
+                  const pay = monthPay(s.salary ?? "", marks[s.id], month, today);
+                  return (
+                    <tr key={s.id} className="border-t border-hairline">
+                      <td className="py-2">{s.name}</td>
+                      <td className="whitespace-nowrap">
+                        {(["P", "H", "A"] as Mark[]).map((m) => (
+                          <button key={m} disabled={busy} onClick={() => void mark(s.id, m)} title={MARK[m]}
+                            className={`mr-1 rounded-full border px-3 py-1 text-xs ${current === m ? "border-primary bg-primary text-black" : "border-hairline"}`}>{MARK[m]}</button>
+                        ))}
+                      </td>
+                      <td className="text-right">{pay.salaryPaise > 0 ? <>{formatRupees(pay.payablePaise)}<span className="block text-xs text-muted">{pay.paidDays} of {pay.days} days</span></> : <span className="text-muted">No salary set</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-muted">Unmarked days count as worked. Pay the salary from the app, where any advance is cut at the same time.</p>
+        </>
+      )}
+      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
+    </Card>
   );
 }
