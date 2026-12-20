@@ -170,6 +170,10 @@ export function Dashboard() {
           <button onClick={() => void load()} aria-label="Refresh" className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">
             <span className="sm:hidden">↻</span><span className="hidden sm:inline">Refresh</span>
           </button>
+          {/* S72: books a client shared with this account (a CA's view). */}
+          <a href="/app/ca" className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">
+            <span className="sm:hidden">CA</span><span className="hidden sm:inline">Shared with me</span>
+          </a>
           <button onClick={() => void logout()} className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">Sign out</button>
         </div>
       </div>

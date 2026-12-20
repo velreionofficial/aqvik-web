@@ -47,6 +47,10 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["POST", /^sync\/push$/],
   // S46: bill and receipt photos, read only.
   ["GET", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
+  // S72: a CA opens the books a client shared - list, accept, read. Read-only: no write route exists.
+  ["GET", /^team-access\/incoming$/],
+  ["POST", /^team-access\/[0-9a-f-]{36}\/accept$/],
+  ["GET", /^team-access\/[0-9a-f-]{36}\/books$/],
 ];
 
 export function isAllowed(method: string, path: string): boolean {
