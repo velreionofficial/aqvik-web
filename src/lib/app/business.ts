@@ -28,16 +28,21 @@ export interface TripInput {
   date: string; vehicleId: string; customerId: string; customerName: string;
   from: string; to: string; material: string; quantity: string; unit: string; rate: string;
   freight: string; freightMode: "received" | "credit" | "later"; accountId: string; rst: string; challan: string;
+  /** S47: the driver (a staff khata party) and the cash advance handed to them for the trip. */
+  driverId: string; advance: string;
 }
 
-export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "account" | null;
+export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "account" | "advance" | "advanceNeedsDriver" | null;
 
 export function tripProblem(t: TripInput): TripProblem {
   if (!t.from.trim() || !t.to.trim()) return "route";
   const freight = t.freight.trim() === "" ? 0 : rupeesToPaise(t.freight);
   if (freight === null || (t.freightMode !== "later" && freight <= 0)) return "freight";
   if (t.freightMode === "credit" && !t.customerId) return "creditNeedsCustomer";
-  if (t.freightMode === "received" && !t.accountId) return "account";
+  const advance = t.advance.trim() === "" ? 0 : rupeesToPaise(t.advance);
+  if (advance === null) return "advance";
+  if (advance > 0 && !t.driverId) return "advanceNeedsDriver";
+  if ((t.freightMode === "received" || advance > 0) && !t.accountId) return "account";
   return null;
 }
 
@@ -45,7 +50,7 @@ export function tripProblem(t: TripInput): TripProblem {
 export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newId()) {
   const trip: Record<string, unknown> = {
     id, number: tripNumber(seq), date: t.date, vehicleId: t.vehicleId, customerId: t.customerId, customerName: t.customerName,
-    driverId: "", khalasiId: "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
+    driverId: t.driverId, khalasiId: "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
     unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: {}, freight: t.freight.trim(), status: "open",
     ...(t.rst.trim() ? { rst: t.rst.trim() } : {}), ...(t.challan.trim() ? { challan: t.challan.trim() } : {}),
     createdAt: new Date().toISOString(),
@@ -58,10 +63,32 @@ export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newI
   const entries: PlannedEntry[] = [];
   if (t.freightMode === "received" && freight > 0) entries.push({ type: "income", amount: freight, accountId: t.accountId, note: `Freight ${label}`, tags });
   if (t.freightMode === "credit" && freight > 0) entries.push({ type: "lend", amount: freight, borrowLendId: t.customerId, note: `Freight on credit ${label}`, tags });
+  // As the app's planTripEvents: the advance is money lent to the driver from the account.
+  const advance = rupeesToPaise(t.advance) ?? 0;
+  if (advance > 0 && t.driverId) {
+    entries.push({ type: "lend", amount: advance, accountId: t.accountId, borrowLendId: t.driverId, note: `Driver advance ${label}`, tags: [...tags, `staff:${t.driverId}`] });
+  }
   return { trip, entries };
 }
 
-export interface BillLineInput { date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string }
+export interface BillLineInput { date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; tripId?: string }
+
+export interface TripRecord { id: string; number?: string; date?: string; customerId?: string; status?: string; vehicleId?: string; to?: string; place?: string; rst?: string; material?: string; quantity?: string; unit?: string; rate?: string }
+
+/** As the app's tripsToBill: this customer's finished trips that are on no issued bill yet, oldest first. */
+export function tripsToBill(trips: readonly TripRecord[], bills: ReadonlyArray<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId: string): TripRecord[] {
+  const billed = new Set(bills.filter((b) => b.status === "issued").flatMap((b) => (b.lines ?? []).map((l) => l.tripId).filter(Boolean)));
+  return trips.filter((t) => t.customerId === customerId && t.status === "closed" && !billed.has(t.id))
+    .sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
+}
+
+/** A finished trip as a bill line (the owner can still change the rate). */
+export function lineFromTrip(t: TripRecord, vehicleNumber = ""): BillLineInput {
+  return {
+    date: t.date ?? "", rst: t.rst ?? "", vehicle: (vehicleNumber || t.vehicleId || "").toUpperCase(), place: t.place || t.to || "",
+    material: t.material ?? "", quantity: t.quantity ?? "", unit: t.unit || "ton", rate: t.rate ?? "", tripId: t.id,
+  };
+}
 
 /** quantity x rate in paise, or null when either is not a number. */
 export function linePaise(l: BillLineInput): number | null {
@@ -76,6 +103,7 @@ export function buildBill(input: { date: string; customerId: string; customerNam
     id: newId(), date: l.date || input.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton",
     rate: l.rate.trim(), amount: ((linePaise(l) as number) / 100).toFixed(2), extra: {},
     ...(l.rst.trim() ? { rst: l.rst.trim() } : {}), ...(l.vehicle.trim() ? { vehicle: l.vehicle.trim().toUpperCase() } : {}), ...(l.place.trim() ? { place: l.place.trim() } : {}),
+    ...(l.tripId ? { tripId: l.tripId } : {}),
   }));
   const total = input.lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
   const bill = {

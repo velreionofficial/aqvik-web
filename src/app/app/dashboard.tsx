@@ -9,11 +9,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { billHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
-import { buildBill, buildTrip, linePaise, pushBody, tripProblem, type BillLineInput, type PlannedEntry, type TripInput } from "@/lib/app/business";
+import { buildBill, buildTrip, lineFromTrip, linePaise, pushBody, tripProblem, tripsToBill, type BillLineInput, type PlannedEntry, type TripInput, type TripRecord } from "@/lib/app/business";
 import {
   accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, mergeDocs, parseProfiles, partyInProfile,
   profileName, rupeesToPaise, tagsFor, type Profile,
 } from "@/lib/app/profiles";
+import { biggestSpends, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
+import { tabsFor, calculatorsFor, type Tab } from "@/lib/app/tabs";
+import {
+  billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
+  withNewWork, withWorkPaid, workProblem, workSummary, type WorkDraft, type WorkItem,
+} from "@/lib/app/work";
 
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
 type Account = { id: string; name: string; currentBalance: number; isActive?: boolean };
@@ -46,8 +52,23 @@ async function saveDoc(folder: string, name: string, body: unknown, baseRev: num
   return res.status < 300 ? res.data : null;
 }
 
-const TABS = ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Business"] as const;
-type Tab = (typeof TABS)[number];
+/**
+ * Save a numbered file (trips, bills) built from the copy it was based on. If
+ * the phone saved meanwhile, the record is built again from the server's
+ * newer copy - so it takes the next free number instead of a clashing one.
+ */
+async function saveFresh<R>(folder: string, name: string, file: unknown, rev: number, build: (file: unknown) => { next: unknown; result: R }): Promise<R | null> {
+  const path = `profile-docs/${folder}/${name}`;
+  let built = build(file);
+  let res = await api<Doc>(path, { method: "PUT", body: { body: built.next, baseRev: rev, savedBy: "web" } });
+  if (res.status === 409) {
+    const current = await api<Doc>(path);
+    built = build(current.status === 200 ? current.data.body : file);
+    res = await api<Doc>(path, { method: "PUT", body: { body: built.next, baseRev: current.status === 200 ? current.data.rev : 0, savedBy: "web" } });
+  }
+  return res.status < 300 ? built.result : null;
+}
+
 const monthKey = (iso: string) => iso.slice(0, 7);
 
 export function Dashboard() {
@@ -113,6 +134,10 @@ export function Dashboard() {
   const monthOut = myEntries.filter((e) => e.type === "expense" && monthKey(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
   const balance = myAccounts.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
   const business = (doc(folder, "business.json")?.body ?? {}) as Business;
+  const tabs = tabsFor(active.packId);
+  // A tab the open profile does not have (switching from Transport to Personal on Trips) shows Overview.
+  const shown: Tab = tabs.includes(tab) ? tab : "Overview";
+  const workDoc = doc(folder, "client-work.json");
 
   async function logout() {
     await fetch("/api/app/logout", { method: "POST" });
@@ -123,9 +148,14 @@ export function Dashboard() {
   if (error) return <p className="text-red-400">{error}</p>;
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="flex items-center justify-between gap-3">
+        {/* Phones: one dropdown. Wider screens: a button per profile. */}
+        <select aria-label="Profile" value={active.id} onChange={(e) => setActiveId(e.target.value)}
+          className="min-w-0 flex-1 rounded-full border border-hairline bg-surface px-4 py-2 text-sm text-foreground sm:hidden">
+          {profiles.map((p) => <option key={p.id} value={p.id}>{profileName(p)}</option>)}
+        </select>
+        <div className="hidden flex-wrap items-center gap-2 sm:flex">
           {profiles.map((p) => (
             <button key={p.id} onClick={() => setActiveId(p.id)}
               className={`rounded-full border px-4 py-1.5 text-sm ${p.id === active.id ? "border-primary bg-primary text-black" : "border-hairline text-foreground hover:bg-surface"}`}>
@@ -133,19 +163,22 @@ export function Dashboard() {
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => void load()} className="rounded-full border border-hairline px-4 py-1.5 text-sm hover:bg-surface">Refresh</button>
-          <button onClick={() => void logout()} className="rounded-full border border-hairline px-4 py-1.5 text-sm hover:bg-surface">Sign out</button>
+        <div className="flex shrink-0 gap-2">
+          <button onClick={() => void load()} aria-label="Refresh" className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">
+            <span className="sm:hidden">↻</span><span className="hidden sm:inline">Refresh</span>
+          </button>
+          <button onClick={() => void logout()} className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">Sign out</button>
         </div>
       </div>
 
-      <nav className="flex flex-wrap gap-1 border-b border-hairline">
-        {TABS.filter((t) => isBusiness(active) || ["Overview", "Entries", "Customers"].includes(t)).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm ${tab === t ? "border-b-2 border-primary text-foreground" : "text-muted"}`}>{t}</button>
+      {/* One line of tabs that scrolls sideways on a phone, instead of wrapping onto two. */}
+      <nav className="-mx-1 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-hairline px-1 [scrollbar-width:none]">
+        {tabs.map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-3 py-2 text-sm ${shown === t ? "border-b-2 border-primary text-foreground" : "text-muted"}`}>{t}</button>
         ))}
       </nav>
 
-      {tab === "Overview" ? (
+      {shown === "Overview" ? (
         <div className="grid gap-6">
           <div className="grid gap-3 sm:grid-cols-3">
             <Stat label="Balance" value={formatRupees(balance)} />
@@ -163,7 +196,7 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {tab === "Entries" ? (
+      {shown === "Entries" ? (
         <Card title={`Entries (${myEntries.length})`}>
           <table className="w-full text-sm">
             <thead className="text-left text-muted"><tr><th className="py-2">Date</th><th>Type</th><th>Note</th><th className="text-right">Amount</th><th /></tr></thead>
@@ -182,7 +215,7 @@ export function Dashboard() {
         </Card>
       ) : null}
 
-      {tab === "Customers" ? (
+      {shown === "Customers" ? (
         <div className="grid gap-6">
           <Card title={`Customers (${myParties.length})`}>
             <table className="w-full text-sm"><tbody>
@@ -196,9 +229,10 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {tab === "Trips" ? (
+      {shown === "Trips" ? (
         <div className="grid gap-6">
         <AddTrip profile={active} vehicles={vehicles} customers={myParties} accounts={myAccounts}
+          drivers={list<{ id: string; name: string; role?: string }>("staff.json").filter((p) => p.role !== "khalasi")}
           file={tripsDoc?.body} rev={tripsDoc?.rev ?? 0} folder={folder} onDone={load} />
         <Card title="Trips">
           <SimpleTable rows={list<Record<string, unknown>>("trips.json", "trips").slice().reverse()} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
@@ -206,15 +240,16 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {tab === "Vehicles" ? (
+      {shown === "Vehicles" ? (
         <Card title="Vehicles">
           <SimpleTable rows={list<Record<string, unknown>>("vehicles.json")} cols={[["number", "Number"], ["type", "Type"], ["purchaseDate", "Bought"]]} />
         </Card>
       ) : null}
 
-      {tab === "Bills" ? (
+      {shown === "Bills" ? (
         <div className="grid gap-6">
-        <AddBill profile={active} customers={myParties} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load} />
+        <AddBill profile={active} customers={myParties} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
+          trips={list<TripRecord>("trips.json", "trips")} vehicles={vehicles} />
         <Card title="Supply bills">
           <table className="w-full text-sm">
             <thead className="text-left text-muted"><tr><th className="py-2">Bill</th><th>Date</th><th>Customer</th><th className="text-right">Total</th><th /></tr></thead>
@@ -235,7 +270,24 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {tab === "Business" ? (
+      {shown === "Client work" ? (
+        <ClientWork profile={active} folder={folder} file={workDoc?.body} rev={workDoc?.rev ?? 0} clients={myParties} accounts={myAccounts} onDone={load} />
+      ) : null}
+
+      {shown === "Report" ? <Report profile={active} entries={myEntries} /> : null}
+
+      {shown === "Calculators" ? (
+        <Card title="Calculators">
+          <p className="mb-3 text-sm text-muted">Free calculators on aqvik.com for {profileName(active)}. They open in a new tab and keep nothing.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {calculatorsFor(active.packId).map((c) => (
+              <a key={c.slug} href={`/tools/${c.slug}`} target="_blank" rel="noopener" className="rounded-xl border border-hairline px-4 py-3 text-sm hover:bg-surface">{c.label} →</a>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {shown === "Business" ? (
         <BusinessForm folder={folder} current={business} rev={doc(folder, "business.json")?.rev ?? 0} onDone={load} />
       ) : null}
 
@@ -248,7 +300,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="rounded-2xl border border-hairline p-5"><h2 className="mb-3 text-lg font-medium">{title}</h2>{children}</section>;
+  return <section className="min-w-0 rounded-2xl border border-hairline p-5"><h2 className="mb-3 text-lg font-medium">{title}</h2>{children}</section>;
 }
 
 function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; cols: Array<[string, string]> }) {
@@ -368,7 +420,7 @@ async function openPhoto(file: string) {
     const res = await api<{ mime?: string; base64?: string }>(`profile-photos/${encodeURIComponent(file)}`);
     if (!w) return;
     if (res.status !== 200 || !res.data?.base64 || !/^image\/(jpeg|png|webp)$/.test(res.data.mime ?? "")) {
-      w.document.write("<p style='font-family:sans-serif'>This photo is not online yet. It goes up when the phone next syncs (photos up to 2 MB).</p>");
+      w.document.write("<p style='font-family:sans-serif'>This photo is not online yet. It goes up when the phone next syncs (photos up to 6 MB).</p>");
       return;
     }
     const img = w.document.createElement("img");
@@ -394,23 +446,26 @@ const fileList = (file: unknown, key: string): unknown[] => {
   return Array.isArray(v) ? v : [];
 };
 
-function AddTrip({ profile, vehicles, customers, accounts, file, rev, folder, onDone }: {
-  profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; file: unknown; rev: number; folder: string; onDone: () => void;
+function AddTrip({ profile, vehicles, customers, accounts, drivers, file, rev, folder, onDone }: {
+  profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; drivers: Array<{ id: string; name: string }>; file: unknown; rev: number; folder: string; onDone: () => void;
 }) {
-  const blank: TripInput = { date: new Date().toISOString().slice(0, 10), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "" };
+  const blank: TripInput = { date: new Date().toISOString().slice(0, 10), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "", driverId: "", advance: "" };
   const [t, setT] = useState<TripInput>(blank);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<TripInput>) => setT({ ...t, ...patch });
-  const problems: Record<string, string> = { route: "Enter from and to.", freight: "Enter the freight.", creditNeedsCustomer: "Freight on credit needs a customer.", account: "Choose the account the freight came into." };
+  const problems: Record<string, string> = { route: "Enter from and to.", freight: "Enter the freight.", creditNeedsCustomer: "Freight on credit needs a customer.", account: "Choose the account the money came into or went from.", advance: "Enter the advance as a number.", advanceNeedsDriver: "An advance needs the driver." };
   async function save() {
     const p = tripProblem(t);
     if (p) { setMsg(problems[p] ?? "Check the trip."); return; }
     setBusy(true); setMsg(null);
     try {
-      const { trip, entries } = buildTrip(t, fileSeq(file), profile);
-      const next = { ...((file as object) ?? {}), nextSeq: fileSeq(file) + 1, trips: [...fileList(file, "trips"), trip] };
-      if (!(await saveDoc(folder, "trips.json", next, rev))) { setMsg("Could not save the trip."); return; }
+      const saved = await saveFresh(folder, "trips.json", file, rev, (f) => {
+        const built = buildTrip(t, fileSeq(f), profile);
+        return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, trips: [...fileList(f, "trips"), built.trip] }, result: built };
+      });
+      if (!saved) { setMsg("Could not save the trip."); return; }
+      const { trip, entries } = saved;
       const ok = await pushEntries(entries);
       setT(blank);
       setMsg(ok ? `Trip ${String(trip.number)} saved. It reaches the phone on its next sync.` : `Trip ${String(trip.number)} saved, but its freight entry was refused. Add it in the app.`);
@@ -437,9 +492,13 @@ function AddTrip({ profile, vehicles, customers, accounts, file, rev, folder, on
         <select value={t.freightMode} onChange={(e) => set({ freightMode: e.target.value as TripInput["freightMode"] })} className={input}>
           <option value="credit">Freight on credit (customer owes)</option><option value="received">Freight received now</option><option value="later">Decide later</option>
         </select>
-        {t.freightMode === "received" ? (
+        <select value={t.driverId} onChange={(e) => set({ driverId: e.target.value })} className={input}>
+          <option value="">Driver (optional)...</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <input value={t.advance} onChange={(e) => set({ advance: e.target.value })} placeholder="Advance to driver (₹, optional)" inputMode="decimal" className={input} />
+        {t.freightMode === "received" || (rupeesToPaise(t.advance) ?? 0) > 0 ? (
           <select value={t.accountId} onChange={(e) => set({ accountId: e.target.value })} className={input}>
-            <option value="">Into account...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <option value="">Account (freight in / advance out)...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         ) : null}
         <input value={t.rst} onChange={(e) => set({ rst: e.target.value })} placeholder="RST no (optional)" maxLength={20} className={input} />
@@ -450,7 +509,9 @@ function AddTrip({ profile, vehicles, customers, accounts, file, rev, folder, on
   );
 }
 
-function AddBill({ profile, customers, file, rev, folder, onDone }: { profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void }) {
+function AddBill({ profile, customers, file, rev, folder, onDone, trips, vehicles }: {
+  profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
+}) {
   const today = new Date().toISOString().slice(0, 10);
   const emptyLine: BillLineInput = { date: today, rst: "", vehicle: "", place: "", material: "", quantity: "", unit: "ton", rate: "" };
   const [customerId, setCustomerId] = useState("");
@@ -467,9 +528,12 @@ function AddBill({ profile, customers, file, rev, folder, onDone }: { profile: P
     if (total <= 0) { setMsg("Add at least one line with quantity and rate."); return; }
     setBusy(true); setMsg(null);
     try {
-      const { bill, entry } = buildBill({ date, customerId, customerName: customer.name, notes, lines }, fileSeq(file), profile);
-      const next = { ...((file as object) ?? {}), nextSeq: fileSeq(file) + 1, bills: [...fileList(file, "bills"), bill] };
-      if (!(await saveDoc(folder, "supply-bills.json", next, rev))) { setMsg("Could not save the bill."); return; }
+      const saved = await saveFresh(folder, "supply-bills.json", file, rev, (f) => {
+        const built = buildBill({ date, customerId, customerName: customer.name, notes, lines }, fileSeq(f), profile);
+        return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, bills: [...fileList(f, "bills"), built.bill] }, result: built };
+      });
+      if (!saved) { setMsg("Could not save the bill."); return; }
+      const { bill, entry } = saved;
       const ok = await pushEntries([entry]);
       setLines([emptyLine]); setNotes("");
       setMsg(ok ? `Bill ${bill.number} saved and added to ${customer.name}'s khata.` : `Bill ${bill.number} saved, but the khata entry was refused. Add it in the app.`);
@@ -502,10 +566,224 @@ function AddBill({ profile, customers, file, rev, folder, onDone }: { profile: P
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button onClick={() => setLines([...lines, { ...emptyLine, date: lines[lines.length - 1]?.date ?? today }])} className="rounded-xl border border-hairline px-4 py-2 text-sm">+ Line</button>
+        {customerId ? (() => {
+          const onBill = new Set(lines.map((l) => l.tripId).filter(Boolean));
+          const ready = tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id));
+          const numberOf = (id?: string) => vehicles.find((v) => v.id === id)?.number ?? "";
+          return ready.length > 0 ? (
+            <button onClick={() => setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))])}
+              className="rounded-xl border border-primary px-4 py-2 text-sm text-primary">Bring in {ready.length} finished trip{ready.length === 1 ? "" : "s"}</button>
+          ) : null;
+        })() : null}
         <p className="text-sm">Total <b>{formatRupees(total)}</b></p>
       </div>
       {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
       <button disabled={busy} onClick={() => void save()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save bill</button>
     </Card>
+  );
+}
+
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/* ---- S51: a freelancer's client work, the same file and rules as the app ---- */
+function ClientWork({ profile, folder, file, rev, clients, accounts, onDone }: {
+  profile: Profile; folder: string; file: unknown; rev: number; clients: Party[]; accounts: Account[]; onDone: () => void;
+}) {
+  const today = localToday();
+  const items = readWorkFile(file).items;
+  const summary = workSummary(items, today);
+  const byClient = clientTotals(items).filter((c) => c.clientName !== "");
+  const [draft, setDraft] = useState<WorkDraft>({ date: today, clientId: "", clientName: "", title: "", amount: "", tdsRate: 0, dueDate: "" });
+  const [paying, setPaying] = useState<WorkItem | null>(null);
+  const [received, setReceived] = useState("");
+  const [paidOn, setPaidOn] = useState(today);
+  const [accountId, setAccountId] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const PROBLEM = { title: "Write what the work was.", amount: "Enter the fee in rupees.", tds: "TDS must be between 0 and 30%.", due: "The due date must be on or after the billing date." };
+  const PAID = { received: "Enter the amount that reached your account.", tooMuch: "That is more than the fee billed.", account: "Choose the account the money came into." };
+
+  async function add() {
+    const problem = workProblem(draft);
+    if (problem) { setMsg(PROBLEM[problem]); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const now = new Date().toISOString();
+      const saved = await saveFresh(folder, "client-work.json", file, rev, (f) => withNewWork(f, draft, id, now));
+      if (saved) { setDraft({ ...draft, title: "", amount: "", dueDate: "" }); setMsg(`Saved as ${saved.number}. It reaches the phone on its next sync.`); onDone(); }
+      else setMsg("Could not save.");
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  async function markPaid() {
+    if (!paying) return;
+    const problem = paidProblem(paying, received, accountId);
+    if (problem) { setMsg(PAID[problem]); return; }
+    const paise = toPaise(received) ?? 0;
+    setBusy(true); setMsg(null);
+    try {
+      const plan = planPaidIncome(paying, paise, accountId);
+      // The money first: the job only says "paid" once the entry is in.
+      const res = await api("financial-events", { method: "POST", body: {
+        type: "income", amount: paise, accountId, note: plan.note,
+        occurredAt: new Date(`${paidOn}T12:00:00`).toISOString(), tags: [...(tagsFor(profile) ?? []), ...plan.tags],
+      } });
+      if (res.status >= 300) { setMsg("Could not save the payment."); return; }
+      const now = new Date().toISOString();
+      const saved = await saveFresh(folder, "client-work.json", file, rev, (f) => ({ next: withWorkPaid(f, paying.id, paise, paidOn, now) ?? f, result: true }));
+      setMsg(saved ? "Payment saved." : "The money is saved, but the job could not be marked paid. Refresh and mark it again.");
+      setPaying(null); onDone();
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <Card title={`Tax year ${taxYearLabel(summary.taxYear)}`}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label="Still to come" value={formatRupees(summary.pendingPaise)} />
+          <Stat label="Reached your accounts" value={formatRupees(summary.receivedPaise)} />
+          <Stat label="TDS cut by clients" value={formatRupees(summary.tdsPaise)} />
+        </div>
+        <p className="mt-3 text-sm">Total receipts (before TDS): <b>{formatRupees(summary.grossPaise)}</b> · Income at 50% (presumptive): <b>{formatRupees(summary.presumptivePaise)}</b></p>
+        <p className="mt-1 text-xs text-muted">Professionals can show 50% of receipts as income on the return. Check with your CA if it suits you. TDS cut is claimed back against your tax.</p>
+        {summary.limit !== "ok" ? <p className="mt-2 text-sm text-amber-400">{summary.limit === "over" ? "Receipts are above 75 lakh: the 50% scheme no longer applies. Talk to your CA." : "Receipts are near or above 50 lakh: the 50% scheme needs at most 5% of receipts in cash (then up to 75 lakh)."}</p> : null}
+      </Card>
+
+      {paying ? (
+        <Card title={`Money received: ${paying.title}`}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" placeholder="Amount received (₹)" className={input} />
+            <input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={input} />
+            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
+              <option value="">Received in...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </div>
+          <p className="mt-2 text-xs text-muted">Expected after TDS: {formatRupees(expectedReceipt(paying))}</p>
+          <div className="mt-3 flex gap-2">
+            <button disabled={busy} onClick={() => void markPaid()} className="rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save payment</button>
+            <button onClick={() => setPaying(null)} className="rounded-xl border border-hairline px-4 py-2">Cancel</button>
+          </div>
+        </Card>
+      ) : null}
+
+      <Card title="Add work">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <select value={draft.clientId} onChange={(e) => { const c = clients.find((x) => x.id === e.target.value); setDraft({ ...draft, clientId: c?.id ?? "", clientName: c?.name ?? "" }); }} className={input}>
+            <option value="">Client: type a name</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          {draft.clientId === "" ? <input value={draft.clientName} onChange={(e) => setDraft({ ...draft, clientName: e.target.value })} placeholder="Client name (optional)" maxLength={60} className={input} /> : <span />}
+          <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="What work (logo, website...)" maxLength={80} className={input} />
+          <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="Fee (₹)" inputMode="decimal" className={input} />
+          <label className="grid gap-1 text-xs text-muted">Billed on<input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} className={input} /></label>
+          <label className="grid gap-1 text-xs text-muted">Payment due (optional)<input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} className={input} /></label>
+          <select value={draft.tdsRate} onChange={(e) => setDraft({ ...draft, tdsRate: Number(e.target.value) })} className={input}>
+            {TDS_RATES.map((r) => <option key={r} value={r}>{r === 0 ? "No TDS" : `Client cuts ${r}% TDS`}</option>)}
+          </select>
+        </div>
+        <p className="mt-2 text-xs text-muted">Professional or technical fees: usually 10%. Contract work: 1% or 2%. No money is added until you mark it paid.</p>
+        <button disabled={busy} onClick={() => void add()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save work</button>
+        {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
+      </Card>
+
+      {byClient.length > 1 ? (
+        <Card title="By client">
+          <table className="w-full text-sm"><tbody>
+            {byClient.map((c) => <tr key={`${c.clientId}|${c.clientName}`} className="border-t border-hairline"><td className="py-2">{c.clientName}</td><td className="text-muted">{c.jobs === 1 ? "1 job" : `${c.jobs} jobs`}</td>
+              <td className="text-right">{c.pendingPaise > 0 ? <span className="text-amber-400">{formatRupees(c.pendingPaise)} pending</span> : formatRupees(c.billedPaise)}</td></tr>)}
+          </tbody></table>
+        </Card>
+      ) : null}
+
+      <Card title={`Jobs (${items.length})`}>
+        {items.length === 0 ? <p className="text-sm text-muted">No client work yet. Jobs added in the app appear after the phone syncs.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead className="text-left text-muted"><tr><th className="py-2 pr-3">Job</th><th className="pr-3">Client</th><th className="pr-3">Billed</th><th className="pr-3">Status</th><th /></tr></thead>
+            <tbody>
+              {orderWork(items).map((w) => {
+                const overdue = w.status === "pending" && w.dueDate !== "" && w.dueDate < today;
+                return (
+                  <tr key={w.id} className="border-t border-hairline">
+                    <td className="py-2 pr-3">{w.number} {w.title}</td><td className="pr-3">{w.clientName}</td><td className="pr-3">{formatRupees(billedPaise(w))}</td>
+                    <td className={`pr-3 ${w.status === "paid" ? "text-emerald-400" : overdue ? "text-red-400" : "text-amber-400"}`}>
+                      {w.status === "paid" ? `Paid ${w.paidOn ?? ""}${w.tdsPaise ? ` · TDS ${formatRupees(w.tdsPaise)}` : ""}` : overdue ? `Overdue (${w.dueDate})` : w.dueDate ? `Due ${w.dueDate}` : "Pending"}
+                    </td>
+                    <td className="text-right">{w.status === "pending" ? <button className="text-primary" onClick={() => { setPaying(w); setReceived(String(expectedReceipt(w) / 100)); setPaidOn(today); }}>Mark paid</button> : null}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table></div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ---- S51: the open profile's month and the last six, printable ---- */
+/** A signed amount with the minus before the rupee sign: -₹2,200.00, not ₹-2,200.00. */
+const signedRupees = (paise: number) => (paise < 0 ? `-${formatRupees(-paise)}` : formatRupees(paise));
+
+function Report({ profile, entries }: { profile: Profile; entries: Entry[] }) {
+  const months = lastMonths(localToday(), 6);
+  const [month, setMonth] = useState(months[months.length - 1] ?? "");
+  const trend = monthTrend(entries, months);
+  const point = trend.find((p) => p.month === month) ?? { month, inPaise: 0, outPaise: 0 };
+  const lent = entries.filter((e) => monthOf(e.occurredAt) === month && (e.type === "lend" || e.type === "borrow_repayment")).reduce((s, e) => s + e.amount, 0);
+  const big = biggestSpends(entries, month);
+  const peak = Math.max(1, ...trend.map((p) => Math.max(p.inPaise, p.outPaise)));
+
+  function print() {
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+    const rows = trend.map((p) => `<tr><td>${monthName(p.month)}</td><td style="text-align:right">${formatRupees(p.inPaise)}</td><td style="text-align:right">${formatRupees(p.outPaise)}</td><td style="text-align:right">${signedRupees(p.inPaise - p.outPaise)}</td></tr>`).join("");
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Profile report</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}table{width:100%;border-collapse:collapse}</style></head><body>
+<h1 style="margin:0">Profile report</h1><p style="color:#666">${esc(profileName(profile))} · ${monthName(month)}</p>
+<p>Earned: <b>${formatRupees(point.inPaise)}</b> · Spent: <b>${formatRupees(point.outPaise)}</b> · Left: <b>${signedRupees(point.inPaise - point.outPaise)}</b></p>
+<h3>Last six months</h3><table><tr><th></th><th style="text-align:right">Earned</th><th style="text-align:right">Spent</th><th style="text-align:right">Left</th></tr>${rows}</table>
+<p style="margin-top:24px;font-size:10px;color:#6b7280">Made with <b style="color:#0b2a5b;letter-spacing:2px">AQVIK</b> · free money &amp; business app · aqvik.com</p>
+</body></html>`;
+    const w = window.open("", "_blank");
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); w.focus(); w.print(); }
+  }
+
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="-mx-1 flex gap-2 overflow-x-auto whitespace-nowrap px-1">
+        {months.slice().reverse().map((m) => (
+          <button key={m} onClick={() => setMonth(m)} className={`shrink-0 rounded-full border px-3 py-1 text-sm ${m === month ? "border-primary bg-primary text-black" : "border-hairline"}`}>{monthName(m)}</button>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Earned" value={formatRupees(point.inPaise)} />
+        <Stat label="Spent" value={formatRupees(point.outPaise)} />
+        <Stat label="Left" value={signedRupees(point.inPaise - point.outPaise)} />
+      </div>
+      {lent > 0 ? <p className="text-sm text-muted">Lent or repaid this month (not spending): {formatRupees(lent)}</p> : null}
+      {big.length > 0 ? (
+        <Card title="Biggest spends">
+          <table className="w-full text-sm"><tbody>
+            {big.map((e, i) => <tr key={e.id ?? i} className="border-t border-hairline"><td className="py-2">{e.occurredAt.slice(0, 10)}</td><td className="max-w-[28ch] truncate">{e.note ?? ""}</td><td className="text-right">{formatRupees(e.amount)}</td></tr>)}
+          </tbody></table>
+        </Card>
+      ) : null}
+      <Card title="Last six months">
+        <div className="grid gap-3">
+          {trend.map((p) => (
+            <div key={p.month} className="grid gap-1">
+              <p className={`text-xs ${p.month === month ? "text-foreground" : "text-muted"}`}>{monthName(p.month)} · left {signedRupees(p.inPaise - p.outPaise)}</p>
+              <div className="h-1.5 rounded bg-emerald-400" style={{ width: `${Math.round((p.inPaise / peak) * 100)}%` }} />
+              <div className="h-1.5 rounded bg-red-400" style={{ width: `${Math.round((p.outPaise / peak) * 100)}%` }} />
+            </div>
+          ))}
+          <p className="text-xs text-muted">Green: earned. Red: spent.</p>
+        </div>
+      </Card>
+      <button onClick={print} className="justify-self-start rounded-xl bg-primary px-4 py-2 font-medium text-black">Print / PDF</button>
+    </div>
   );
 }

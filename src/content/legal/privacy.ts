@@ -2,14 +2,14 @@ import type { LegalDocument } from "@/content/legal/types";
 
 /**
  * Verbatim copy of the in-app Privacy Policy
- * (apps/mobile/src/features/settings/legalContent.ts, S46 - 18 December 2026).
+ * (apps/mobile/src/features/settings/legalContent.ts, S52 - 20 December 2026).
  * Do not reword. Change the app first, then copy it here word for word.
  */
 export const privacyPolicy: LegalDocument = {
   title: "AQVIK - Privacy Policy",
   summary: "What AQVIK collects, why, who sees it, how long it is kept, and your rights.",
   /** Privacy only; Terms and Delete Account keep siteConfig.legal.updated. */
-  updated: "2026-12-18",
+  updated: "2026-12-20",
   sections: [
     {
       id: "who-we-are",
@@ -56,11 +56,11 @@ export const privacyPolicy: LegalDocument = {
         { type: "subheading", text: "Your shop, business or transport work" },
         {
           type: "paragraph",
-          text: `If you use AQVIK for a shop or a transport business, you may also record: customers, suppliers, drivers and staff (names, and phone numbers if you add them), credit given and received, trips, rates and materials, items you sell with their prices, barcodes, batches and expiry dates, your business details for bills (name, address, GSTIN, bank details), invoices and other bills you make, photos of bills or challans, and customer rewards.`,
+          text: `If you use AQVIK for a shop or a transport business, you may also record: customers, suppliers, drivers and staff (names, and phone numbers if you add them), credit given and received, trips, rates and materials, items you sell with their prices, barcodes, batches and expiry dates, your business details for bills (name, address, GSTIN, bank details, UPI ID), invoices and other bills you make, photos of bills or challans, and customer rewards.`,
         },
         {
           type: "paragraph",
-          text: `Customers, drivers and staff you add, and the entries linked to them, are stored in your account on our servers so they work across your devices. Your profiles (Personal, Shop, Transport and so on), business details, items and stock, vehicles, trips, monthly vehicle contracts, saved bills, staff and rewards are also kept in your account on our servers, per profile, so they survive a lost phone and can be opened when you sign in on aqvik.com. Bill and receipt photos up to 2 MB are kept there too; bigger photos, the owner PIN and profile PINs stay only on your phone. When your account is signed in on a phone or browser it has not used before, we email you so you can act if it was not you. When you sign in on aqvik.com, the website keeps your session in two secure cookies that page scripts cannot read; signing out removes them.`,
+          text: `Customers, drivers and staff you add, and the entries linked to them, are stored in your account on our servers so they work across your devices. Your profiles (Personal, Student, Freelance, Shop, Transport and so on), business details, items and stock, vehicles, trips, monthly vehicle contracts, client work (jobs, fees, due dates and TDS), job cards, purchases from suppliers, staff attendance, month budget settings, saved bills, staff and rewards are also kept in your account on our servers, per profile, so they survive a lost phone and can be opened when you sign in on aqvik.com. Bill and receipt photos up to 6 MB are kept there too; bigger photos, the owner PIN and profile PINs stay only on your phone. When your account is signed in on a phone or browser it has not used before, we email you so you can act if it was not you. When you sign in on aqvik.com, the website keeps your session in two secure cookies that page scripts cannot read; signing out removes them.`,
         },
         { type: "subheading", text: "Information about other people" },
         {
@@ -118,7 +118,7 @@ export const privacyPolicy: LegalDocument = {
           type: "list",
           items: [
             `We do not read your SMS, your contacts, your precise location, your microphone, or other apps.`,
-            `The camera is used only when you choose to scan a barcode or take a photo of a bill. Barcodes are read on your phone; photos stay on your phone and are not uploaded.`,
+            `The camera is used only when you choose to scan a barcode or take a photo of a bill. Barcodes are read on your phone. Photos up to 6 MB are kept in your account so they survive a lost phone; bigger ones stay on your phone.`,
             `We do not currently use any third-party analytics or crash-reporting service in the app. The website uses Vercel Web Analytics, as described in section 3. If we add any other service, we will update this policy before it goes live.`,
           ],
         },

@@ -5,10 +5,10 @@
  * both. Pure; tested in profiles.test.ts.
  */
 
-export type PackId = "kirana" | "transport" | "general" | "salaried" | "student";
+export type PackId = "kirana" | "transport" | "general" | "salaried" | "student" | "freelance" | "service" | "maker";
 export interface Profile { id: string; packId: PackId; name?: string; hidden?: boolean }
 
-const BUSINESS: readonly PackId[] = ["kirana", "transport", "general"];
+const BUSINESS: readonly PackId[] = ["kirana", "transport", "general", "freelance", "service", "maker"];
 const LEGACY = ["personal", "business"];
 export const SHOP_TAG = "book:shop";
 export const PROFILE_TAG_PREFIX = "prof:";
@@ -17,7 +17,7 @@ export const isBusiness = (p: Profile) => BUSINESS.includes(p.packId);
 export const isLegacy = (p: Profile) => LEGACY.includes(p.id);
 
 const TYPE_NAMES: Record<PackId, string> = {
-  kirana: "Shop", transport: "Transport", general: "Business", salaried: "Personal", student: "Personal",
+  kirana: "Shop", transport: "Transport", general: "Business", salaried: "Personal", student: "Student", freelance: "Freelance", service: "Service", maker: "Workshop",
 };
 export const profileName = (p: Profile) => p.name?.trim() || TYPE_NAMES[p.packId] || "Profile";
 

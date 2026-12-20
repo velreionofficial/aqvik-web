@@ -55,3 +55,13 @@ test("trips file: both sides' trips survive", () => {
   assert.deepEqual(m.trips.map((t) => t.id), ["a", "b"]);
   assert.equal(m.nextSeq, 9);
 });
+
+test("S48: a freelance profile is kept apart like a business; a student profile is home money", () => {
+  const [home, free] = parseProfiles({ profiles: [{ id: "personal", packId: "student" }, { id: "biz-freelance", packId: "freelance" }] })! as [Profile, Profile];
+  const list = [home, free];
+  assert.deepEqual(list.map((p) => p.packId), ["student", "freelance"]);
+  assert.deepEqual(tagsFor(free), ["book:shop", "prof:biz-freelance"]);
+  assert.equal(inProfile(["book:shop", "prof:biz-freelance"], free), true);
+  assert.equal(inProfile(null, home), true);
+  assert.equal(tagsFor(home), undefined);
+});

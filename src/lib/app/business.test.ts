@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildBill, buildTrip, financialYear, linePaise, pushBody, supplyBillNumber, tripProblem, type TripInput } from "./business.ts";
+import { buildBill, buildTrip, financialYear, lineFromTrip, linePaise, pushBody, supplyBillNumber, tripProblem, tripsToBill, type TripInput } from "./business.ts";
 import { inProfile, type Profile } from "./profiles.ts";
 
 const shop: Profile = { id: "business", packId: "kirana" };
 const truck: Profile = { id: "biz-transport", packId: "transport" };
-const base: TripInput = { date: "2026-12-18", vehicleId: "br25ga9505", customerId: "c1", customerName: "Sanjay Ji", from: "Madhuban", to: "Patna", material: "10 MM", quantity: "39.1", unit: "ton", rate: "1500", freight: "58650", freightMode: "credit", accountId: "", rst: "500", challan: "" };
+const base: TripInput = { date: "2026-12-18", vehicleId: "br25ga9505", customerId: "c1", customerName: "Sanjay Ji", from: "Madhuban", to: "Patna", material: "10 MM", quantity: "39.1", unit: "ton", rate: "1500", freight: "58650", freightMode: "credit", accountId: "", rst: "500", challan: "", driverId: "", advance: "" };
 
 test("a web trip carries the same record and entries as the app's", () => {
   const { trip, entries } = buildTrip(base, 7, truck, "tx1");
@@ -45,4 +45,32 @@ test("a web supply bill: numbered by financial year, total on the customer's kha
   assert.equal(body.deviceId, "aqvik-web");
   assert.equal(body.items[0]!.event.borrowLendId, "c1");
   assert.equal("accountId" in body.items[0]!.event, false);
+});
+
+test("driver advance on a web trip, as the app books it", () => {
+  assert.equal(tripProblem({ ...base, advance: "2000" }), "advanceNeedsDriver");
+  assert.equal(tripProblem({ ...base, advance: "2000", driverId: "d1" }), "account");
+  const { trip, entries } = buildTrip({ ...base, advance: "2000", driverId: "d1", accountId: "acc" }, 1, truck, "tx");
+  assert.equal(trip.driverId, "d1");
+  const adv = entries.find((e) => e.note.startsWith("Driver advance"))!;
+  assert.equal(adv.amount, 200000);
+  assert.equal(adv.accountId, "acc");
+  assert.equal(adv.borrowLendId, "d1");
+  assert.ok(adv.tags.includes("staff:d1"));
+});
+
+test("bill from finished, unbilled trips", () => {
+  const trips = [
+    { id: "a", customerId: "c1", status: "closed", date: "2026-12-02", material: "DUST", quantity: "39", rate: "950", vehicleId: "br1", to: "Patna" },
+    { id: "b", customerId: "c1", status: "open" },
+    { id: "c", customerId: "c1", status: "closed", date: "2026-12-01" },
+    { id: "d", customerId: "c2", status: "closed" },
+  ];
+  const ready = tripsToBill(trips, [{ status: "issued", lines: [{ tripId: "c" }] }], "c1");
+  assert.deepEqual(ready.map((t) => t.id), ["a"]);
+  const line = lineFromTrip(ready[0]!, "BR25GA9505");
+  assert.equal(line.vehicle, "BR25GA9505");
+  assert.equal(line.place, "Patna");
+  const { bill } = buildBill({ date: "2026-12-18", customerId: "c1", customerName: "S", notes: "", lines: [line] }, 1, shop, "b1");
+  assert.equal(bill.lines[0]!.tripId, "a");
 });
