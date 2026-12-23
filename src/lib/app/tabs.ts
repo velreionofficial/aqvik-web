@@ -6,7 +6,7 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 export function tabsFor(packId: PackId): Tab[] {
@@ -21,6 +21,9 @@ export function tabsFor(packId: PackId): Tab[] {
   if (packId === "gym" || packId === "coaching" || packId === "rental") return ["Overview", "Fees", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   // S89: a hotel or a tent house lives by its bookings.
   if (packId === "hotel" || packId === "events") return ["Overview", "Bookings", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  // S95: a commission agent sees his sale pattis; a jeweller is a counter shop without trips or vehicles.
+  if (packId === "aadhat") return ["Overview", "Pattis", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  if (packId === "jeweller") return ["Overview", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   // S87: a driver's money is his entries, his vehicle and the month's report.
   if (packId === "driver") return ["Overview", "Entries", "Customers", "Vehicles", "Report", "Calculators"];
   // S86: a farmer sees each crop's cost, sale and profit.
@@ -32,6 +35,19 @@ export function tabsFor(packId: PackId): Tab[] {
   if (packId === "medical" || packId === "garment" || packId === "dhaba" || packId === "wholesale" || packId === "hardware") return ["Overview", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "transport") return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Attendance", "Report", "Calculators", "Business"];
   return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+}
+
+/**
+ * S96: a business that keeps stock in a godown sees where it lies. The tab
+ * is added only when the owner has made a godown in the app, so nobody else
+ * gets an empty page. It sits with the stock: after Purchases, else before
+ * Attendance, else before Report.
+ */
+export function withGodowns(tabs: readonly Tab[], hasGodowns: boolean): Tab[] {
+  if (!hasGodowns || tabs.includes("Godowns") || !tabs.includes("Business")) return [...tabs];
+  const after = tabs.indexOf("Purchases");
+  const at = after >= 0 ? after + 1 : tabs.includes("Attendance") ? tabs.indexOf("Attendance") : tabs.indexOf("Report");
+  return at < 0 ? [...tabs, "Godowns"] : [...tabs.slice(0, at), "Godowns", ...tabs.slice(at)];
 }
 
 /** The aqvik.com calculators that fit each kind of profile, most useful first. */

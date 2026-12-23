@@ -15,17 +15,24 @@ import {
   profileName, rupeesToPaise, tagsFor, type Profile,
 } from "@/lib/app/profiles";
 import { biggestSpends, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
-import { tabsFor, calculatorsFor, type Tab } from "@/lib/app/tabs";
+import { tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
 import { spokenOverview } from "@/lib/app/spoken";
 import { ListenButton } from "./listen";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
 import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
+import { godownView, hasGodowns, qtyText } from "@/lib/app/godowns";
+import { depositBy, ESI, parseSettings, PF_ESI_FILE, sheet } from "@/lib/app/pfEsi";
+import { gstr3b, inputTax, outputTax, type HeadPayment, type Heads } from "@/lib/app/gstr3b";
+import { hasRegister, monthFiles, registerDocs, shortUpTo } from "@/lib/app/salesRegister";
+import { checkGstin } from "@/lib/gst/gstin";
+import { stateLabel } from "@/lib/gst/states";
 import { litres, monthFileName, monthRows, parseEntries, parseMembers } from "@/lib/app/dairy";
 import { feeRows, feesSummary, kindOfPack, parseFees, WORDS as FEE_WORDS } from "@/lib/app/fees";
 import { cropLine, cropMoney, parseCrops, perArea } from "@/lib/app/crops";
 import { parsePosition, position, stockValue, type Position } from "@/lib/app/position";
 import { bookingMoney, datesText as bookingDates, orderBookings, parseBookings, statusText as bookingStatus } from "@/lib/app/bookings";
+import { orderPattis, parsePattis, pattiTotals } from "@/lib/app/pattis";
 import { daysText, parseHazri, parseSites, siteMoney, withHazriIn, workerLines, type HazriMark } from "@/lib/app/sites";
 import {
   billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
@@ -98,7 +105,9 @@ export function Dashboard() {
     try {
       // One call first: if the session needs renewing it happens once, here. A refresh token
       // used twice is treated by the API as stolen and ends every session.
-      const d = await api<Doc[]>("profile-docs");
+      // "lean": the month registers of bills come named but without their bodies (a busy shop's
+      // are megabytes); the GST card reads a month when it is opened. An older API ignores this.
+      const d = await api<Doc[]>("profile-docs", { query: { lean: "1" } });
       const [a, e, p] = await Promise.all([
         api<Account[]>("accounts"),
         api<Entry[]>("financial-events", { query: { limit: "500" } }),
@@ -145,7 +154,8 @@ export function Dashboard() {
   const monthOut = myEntries.filter((e) => e.type === "expense" && monthKey(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
   const balance = myAccounts.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
   const business = (doc(folder, "business.json")?.body ?? {}) as Business;
-  const tabs = tabsFor(active.packId);
+  const tabs = withGodowns(tabsFor(active.packId), hasGodowns(doc(folder, "godowns.json")?.body));
+  const folderDocs = useMemo(() => docs.filter((x) => x.profileId === folder), [docs, folder]);
   // A tab the open profile does not have (switching from Transport to Personal on Trips) shows Overview.
   const shown: Tab = tabs.includes(tab) ? tab : "Overview";
   const workDoc = doc(folder, "client-work.json");
@@ -297,6 +307,8 @@ export function Dashboard() {
 
       {shown === "Purchases" ? <Purchases file={doc(folder, "purchases.json")?.body} /> : null}
 
+      {shown === "Godowns" ? <Godowns file={doc(folder, "godowns.json")?.body} products={doc(folder, "products.json")?.body} /> : null}
+
       {shown === "Sites" ? (
         <Sites folder={folder} sitesFile={doc(folder, "sites.json")?.body} hazriFile={doc(folder, "site-hazri.json")?.body}
           hazriRev={doc(folder, "site-hazri.json")?.rev ?? 0} entries={myEntries} onDone={load} />
@@ -308,6 +320,8 @@ export function Dashboard() {
 
       {shown === "Bookings" ? <Bookings file={doc(folder, "bookings.json")?.body} entries={myEntries} /> : null}
 
+      {shown === "Pattis" ? <Pattis file={doc(folder, "pattis.json")?.body} today={localToday()} /> : null}
+
       {shown === "Crops" ? <Crops file={doc(folder, "crops.json")?.body} entries={myEntries} /> : null}
 
       {shown === "Fees" ? (
@@ -316,8 +330,12 @@ export function Dashboard() {
       ) : null}
 
       {shown === "Attendance" ? (
-        <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
-          staff={list<{ id: string; name: string; role?: string; salary?: string }>("staff.json")} onDone={load} />
+        <div className="grid gap-6 [&>*]:min-w-0">
+          <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
+            staff={list<{ id: string; name: string; role?: string; salary?: string }>("staff.json")} onDone={load} />
+          <PfEsiCard staff={list<{ id: string; name: string; salary?: string }>("staff.json")} marksFile={doc(folder, "attendance.json")?.body}
+            settingsFile={doc(folder, PF_ESI_FILE)?.body} businessName={business.tradeName || business.legalName || profileName(active)} />
+        </div>
       ) : null}
 
       {shown === "Report" && isBusiness(active) ? (
@@ -332,6 +350,11 @@ export function Dashboard() {
       ) : null}
 
       {shown === "Report" ? <Report profile={active} entries={myEntries} /> : null}
+
+      {shown === "Report" && isBusiness(active) ? (
+        <Gstr3bCard key={folder} folder={folder} files={folderDocs} purchasesFile={doc(folder, "purchases.json")?.body}
+          gstin={business.gstin ?? ""} businessName={business.tradeName || business.legalName || profileName(active)} />
+      ) : null}
 
       {shown === "Calculators" ? (
         <Card title="Calculators">
@@ -1131,6 +1154,44 @@ function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: u
   );
 }
 
+/* ---- S95: a commission agent's sale pattis, as written in the app: what each farmer is to get, each buyer is to pay, and the agent's earning. ---- */
+function Pattis({ file, today }: { file: unknown; today: string }) {
+  const pattis = orderPattis(parsePattis(file));
+  const day = pattiTotals(pattis, today);
+  const month = pattiTotals(pattis, today.slice(0, 7));
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Earned this month" value={formatRupees(month.earningPaise)} />
+        <Stat label={`Sold this month (${month.count} patti${month.count === 1 ? "" : "s"})`} value={formatRupees(month.grossPaise)} />
+        <Stat label={`Today (${day.count})`} value={formatRupees(day.grossPaise)} />
+      </div>
+      <Card title={`Sale pattis (${pattis.length})`}>
+        <p className="text-sm text-muted">What a farmer is still owed and what a buyer still owes is on the Customers tab, the same khata the app shows. Write and cancel pattis in the app.</p>
+        {pattis.length === 0 ? (
+          <p className="text-sm text-muted">No patti yet. Write a sale patti in the AQVIK app for each lot sold; it shows here.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Patti</th><th>Farmer → buyer</th><th className="text-right">Lot</th><th className="text-right">Farmer gets</th><th className="text-right">Buyer pays</th><th className="text-right">Earning</th></tr></thead>
+              <tbody>
+                {pattis.slice(0, 200).map((p) => (
+                  <tr key={p.id} className={`border-t border-hairline align-top ${p.status === "cancelled" ? "text-muted line-through" : ""}`}>
+                    <td className="py-2">{p.number}<br /><span className="text-xs text-muted">{p.date.slice(8, 10)}/{p.date.slice(5, 7)}{p.status === "cancelled" ? " · cancelled" : ""}</span></td>
+                    <td>{p.farmerName} → {p.buyerName}<br /><span className="text-xs text-muted">{p.items}</span></td>
+                    <td className="text-right">{formatRupees(p.grossPaise)}</td><td className="text-right">{formatRupees(p.farmerNetPaise)}</td>
+                    <td className="text-right">{formatRupees(p.buyerTotalPaise)}</td><td className="text-right">{formatRupees(p.buyerTotalPaise - p.farmerNetPaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 /* ---- S89: bookings with what each has received, from the entries tagged with it. Bookings and payments are written in the app. ---- */
 function Bookings({ file, entries }: { file: unknown; entries: Entry[] }) {
   const { bookings } = parseBookings(file);
@@ -1304,6 +1365,315 @@ function Purchases({ file }: { file: unknown }) {
         <p className="mt-2 text-xs text-muted">GST can be claimed only on bills from suppliers with a GSTIN. To add a purchase, use the app, so the stock moves too.</p>
       </Card>
     </div>
+  );
+}
+
+/* ---- S96: where the stock lies (shop and godowns), read from the app's files. Moving goods stays in the app. ---- */
+function Godowns({ file, products }: { file: unknown; products: unknown }) {
+  const v = godownView(file, products);
+  const total = v.places.reduce((s, p) => s + p.valuePaise, 0);
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <Card title="Where your stock is">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted"><tr><th className="py-2">Place</th><th className="text-right">Items</th><th className="text-right">Value at cost</th></tr></thead>
+            <tbody>
+              {v.places.map((p) => (
+                <tr key={p.id} className="border-t border-hairline"><td className="py-2">{p.name}</td><td className="text-right">{p.items}</td><td className="text-right">{formatRupees(p.valuePaise)}</td></tr>
+              ))}
+              <tr className="border-t border-hairline font-medium"><td className="py-2">All places</td><td /><td className="text-right">{formatRupees(total)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-muted">An item without a cost price is counted but adds nothing to the value. The shop holds whatever the godowns do not.</p>
+      </Card>
+      {v.short > 0 ? (
+        <p className="rounded-xl border border-amber-400/40 px-4 py-3 text-sm text-amber-300">
+          {v.short} item{v.short === 1 ? "" : "s"}: the godowns hold more than the stock on record. Count {v.short === 1 ? "it" : "them"} and correct the stock or the godown in the app.
+        </p>
+      ) : null}
+      <Card title={`Items (${v.items.length})`}>
+        {v.items.length === 0 ? <p className="text-sm text-muted">No item has stock yet. Add stock in the AQVIK app, then move part of it to a godown.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Item</th><th className="text-right">Stock</th><th className="text-right">In the shop</th><th>In godowns</th></tr></thead>
+              <tbody>
+                {v.items.slice(0, 400).map((i) => (
+                  <tr key={i.id} className="border-t border-hairline align-top">
+                    <td className="py-2">{i.name}</td>
+                    <td className="whitespace-nowrap text-right">{qtyText(i.stockX1000)} {i.unit}</td>
+                    <td className={`whitespace-nowrap text-right ${i.short ? "text-amber-300" : ""}`}>{qtyText(i.shopX1000)}</td>
+                    <td className="pl-4">{i.held.length === 0 ? <span className="text-muted">-</span> : i.held.map((h) => `${h.name} ${qtyText(h.qtyX1000)}`).join(" · ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {v.items.length > 400 ? <p className="mt-2 text-xs text-muted">Showing the first 400 items. The app lists them all.</p> : null}
+      </Card>
+      {v.moves.length > 0 ? (
+        <Card title="Latest moves">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Date</th><th>Item</th><th className="text-right">Qty</th><th className="pl-4">From → to</th></tr></thead>
+              <tbody>
+                {v.moves.map((m) => (
+                  <tr key={m.id} className="border-t border-hairline align-top">
+                    <td className="whitespace-nowrap py-2">{m.date.slice(8, 10)}/{m.date.slice(5, 7)}</td><td>{m.productName}{m.note ? <span className="block text-xs text-muted">{m.note}</span> : null}</td>
+                    <td className="text-right">{qtyText(m.qtyX1000)}</td><td className="pl-4">{m.from || "Removed godown"} → {m.to || "Removed godown"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---- S96: the month's PF and ESI sheet, worked from the attendance exactly as the app works it. Who is covered is chosen in the app. ---- */
+function PfEsiCard({ staff, marksFile, settingsFile, businessName }: {
+  staff: Array<{ id: string; name: string; salary?: string }>; marksFile: unknown; settingsFile: unknown; businessName: string;
+}) {
+  const today = localToday();
+  const months = lastMonths(today, 12);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const settings = parseSettings(settingsFile);
+  const marks = parseMarks(marksFile);
+  const covered = staff.filter((s) => settings.staff[s.id]?.pf || settings.staff[s.id]?.esi);
+  if (staff.length === 0) return null;
+  if (covered.length === 0) {
+    return (
+      <Card title="PF and ESI">
+        <p className="text-sm text-muted">No worker is under PF or ESI. If your business is covered, open Staff → PF and ESI sheet in the AQVIK app and switch each covered worker on: the month&apos;s sheet then shows here too.</p>
+      </Card>
+    );
+  }
+  // Every worker is on the sheet, covered or not, as in the app: what to hand over and what staff cost are for all of them.
+  const sh = sheet(staff.map((s) => {
+    const pay = monthPay(s.salary ?? "", marks[s.id], month, today);
+    return { id: s.id, name: s.name, salaryPaise: pay.salaryPaise, earnedPaise: pay.payablePaise, paidDays: pay.paidDays };
+  }), settings);
+  const by = depositBy(month).split("-").reverse().join("/");
+  const charges = sh.edliPaise + sh.adminPaise;
+
+  function print() {
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+    const r = (p: number) => `<td style="text-align:right">${formatRupees(p)}</td>`;
+    const rows = sh.rows.map((x) => `<tr><td>${esc(x.name)}</td>${r(x.earnedPaise)}${r(x.pfWagesPaise)}${r(x.pfEmployeePaise)}${r(x.pfEmployerPaise + x.epsPaise)}${r(x.esiEmployeePaise)}${r(x.esiEmployerPaise)}${r(x.netPaise)}</tr>`).join("");
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>PF and ESI sheet</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left;font-size:12px}table{width:100%;border-collapse:collapse}</style></head><body>
+<h1 style="margin:0">PF and ESI sheet</h1><p style="color:#666">${esc(businessName)} · ${monthName(month)} · deposit by ${by}</p>
+<table><tr><th>Name</th><th style="text-align:right">Earned</th><th style="text-align:right">PF wages</th><th style="text-align:right">PF cut</th><th style="text-align:right">PF your share</th><th style="text-align:right">ESI cut</th><th style="text-align:right">ESI your share</th><th style="text-align:right">Takes home</th></tr>${rows}</table>
+<p>PF to deposit: <b>${formatRupees(sh.pfDepositPaise)}</b> (cut from staff ${formatRupees(sh.pfEmployeePaise)} + your share ${formatRupees(sh.pfEmployerPaise + sh.epsPaise)} + insurance and charges ${formatRupees(charges)})</p>
+<p>ESI to deposit: <b>${formatRupees(sh.esiDepositPaise)}</b> (cut from staff ${formatRupees(sh.esiEmployeePaise)} + your share ${formatRupees(sh.esiEmployerPaise)})</p>
+<p>To hand over to staff: <b>${formatRupees(sh.netPaise)}</b> · Staff cost you this month: <b>${formatRupees(sh.costPaise)}</b></p>
+<p style="font-size:11px;color:#666">${esc(PF_NOTE)}</p>
+<p style="margin-top:24px;font-size:10px;color:#6b7280">Made with <b style="color:#0b2a5b;letter-spacing:2px">AQVIK</b> · free money &amp; business app · aqvik.com</p>
+</body></html>`;
+    const w = window.open("", "_blank");
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); w.focus(); w.print(); }
+  }
+
+  return (
+    <Card title="PF and ESI sheet">
+      <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Month
+        <select value={month} onChange={(e) => setMonth(e.target.value)} className={input}>
+          {months.slice().reverse().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+        </select>
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label={`PF to deposit by ${by}`} value={formatRupees(sh.pfDepositPaise)} />
+        <Stat label={`ESI to deposit by ${by}`} value={formatRupees(sh.esiDepositPaise)} />
+        <Stat label="To hand over to staff" value={formatRupees(sh.netPaise)} />
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th className="text-right">Earned</th><th className="text-right">PF cut</th><th className="text-right">ESI cut</th><th className="text-right">Takes home</th></tr></thead>
+          <tbody>
+            {sh.rows.map((r) => (
+              <tr key={r.id} className="border-t border-hairline align-top">
+                <td className="py-2">{r.name}<span className="block text-xs text-muted">{[r.pf ? "PF" : "", r.esi ? "ESI" : ""].filter(Boolean).join(" + ") || "Not under PF or ESI"}
+                  {r.earnedPaise === 0 ? " · no monthly salary set" : r.esiAbove ? ` · salary above ${formatRupees(ESI.ceilingPaise)}, so no ESI` : ""}</span></td>
+                <td className="text-right">{formatRupees(r.earnedPaise)}</td><td className="text-right">{formatRupees(r.pfEmployeePaise)}</td>
+                <td className="text-right">{formatRupees(r.esiEmployeePaise)}</td><td className="text-right">{formatRupees(r.netPaise)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-sm text-muted">PF: cut from staff {formatRupees(sh.pfEmployeePaise)} + your share {formatRupees(sh.pfEmployerPaise + sh.epsPaise)} + insurance and charges {formatRupees(charges)}.
+        {" "}ESI: cut from staff {formatRupees(sh.esiEmployeePaise)} + your share {formatRupees(sh.esiEmployerPaise)}. Staff cost you this month: {formatRupees(sh.costPaise)}.</p>
+      <p className="mt-2 text-xs text-muted">{PF_NOTE} PF is worked on {settings.basicPercent}% of the pay as basic, up to {formatRupees(settings.ceilingPaise)} a month; change either in the app.</p>
+      <button onClick={print} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black">Print / PDF</button>
+    </Card>
+  );
+}
+const PF_NOTE = "A working sheet from this month's attendance, not a return. PF usually applies from 20 workers and ESI from 10: confirm with your CA. Deposit on the EPFO and ESIC portals.";
+
+/* ---- S96: GSTR-3B figures of a month, from the bills the app keeps for its reports and the purchases. Read only: the CA files the return. ---- */
+const headRows = (h: Heads) => (
+  <>
+    <tr className="border-t border-hairline"><td className="py-1.5">IGST</td><td className="text-right">{formatRupees(h.igstPaise)}</td></tr>
+    <tr className="border-t border-hairline"><td className="py-1.5">CGST</td><td className="text-right">{formatRupees(h.cgstPaise)}</td></tr>
+    <tr className="border-t border-hairline"><td className="py-1.5">SGST / UTGST</td><td className="text-right">{formatRupees(h.sgstPaise)}</td></tr>
+  </>
+);
+const G3_NOTE = "Made from the GST invoices, credit and debit notes and purchases written in AQVIK, to check against the portal. On the portal, tables 3.1 and 3.2 fill from GSTR-1 and cannot be typed over. Not included: reverse-charge purchases, imports, credit reversals, late fee and interest. Your CA files the return.";
+
+function Gstr3bCard({ folder, files, purchasesFile, gstin, businessName }: { folder: string; files: Doc[]; purchasesFile: unknown; gstin: string; businessName: string }) {
+  const today = localToday();
+  const months = lastMonths(today, 12);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [opening, setOpening] = useState({ igst: "", cgst: "", sgst: "" });
+  // A month's bills are read when the month is opened: the list of files comes without them (they can be large).
+  const [bodies, setBodies] = useState<Record<string, unknown>>({});
+  const [failed, setFailed] = useState(false);
+  const own = checkGstin(gstin);
+  const inMonth = useMemo(() => monthFiles(files, month), [files, month]);
+  const keyOf = (f: Doc) => `${f.name}@${f.rev}`;
+
+  useEffect(() => {
+    const missing = inMonth.filter((f) => f.body == null && !(`${f.name}@${f.rev}` in bodies));
+    if (missing.length === 0) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const got: Record<string, unknown> = {};
+        for (const f of missing) {
+          const res = await api<Doc>(`profile-docs/${folder}/${f.name}`);
+          if (res.status !== 200 || !res.data || res.data.body == null) throw new Error("read");
+          got[`${f.name}@${f.rev}`] = res.data.body;
+        }
+        if (alive) { setFailed(false); setBodies((b) => ({ ...b, ...got })); }
+      } catch (err) {
+        if (err instanceof SignedOut) { window.location.href = "/app/login"; return; }
+        if (alive) setFailed(true);
+      }
+    })();
+    return () => { alive = false; };
+  }, [inMonth, bodies, folder]);
+
+  if (!own.ok) {
+    return gstin.trim() === "" ? null : (
+      <Card title="GSTR-3B figures"><p className="text-sm text-muted">The GSTIN on the Business tab is not a valid one, so the month&apos;s GST figures cannot be worked out. Correct it there.</p></Card>
+    );
+  }
+  if (!hasRegister(files)) {
+    return (
+      <Card title="GSTR-3B figures">
+        <p className="text-sm text-muted">No bills to read yet. Make a GST invoice in the AQVIK app, or open Reports in it once after updating: the app then keeps every bill where this page can read it, and the month&apos;s GST figures show here.</p>
+      </Card>
+    );
+  }
+
+  const read = inMonth.map((f) => ({ name: f.name, body: f.body ?? bodies[keyOf(f)] }));
+  const ready = read.every((f) => f.body != null);
+  const paise = (text: string) => rupeesToPaise(text) ?? 0;
+  const credit: Heads = { igstPaise: paise(opening.igst), cgstPaise: paise(opening.cgst), sgstPaise: paise(opening.sgst) };
+  const { sales, notes } = registerDocs(ready ? read : [], month);
+  const g = gstr3b(sales, readPurchases(purchasesFile), month, own.stateCode, credit, notes);
+  const short = shortUpTo(files.find((f) => f.name === "sales-index.json")?.body);
+  const mayBeShort = short !== "" && month <= short;
+  const SHORT_NOTE = "Some bills of this month may be missing here. They were made before AQVIK began keeping every bill for its reports. Check the total against your bill book before relying on it.";
+  const paidByCredit = (h: HeadPayment) => h.byIgstCreditPaise + h.byCgstCreditPaise + h.bySgstCreditPaise;
+  const PAY: Array<[string, HeadPayment]> = [["IGST", g.payment.igst], ["CGST", g.payment.cgst], ["SGST / UTGST", g.payment.sgst]];
+
+  function print() {
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+    const r = (p: number) => `<td style="text-align:right">${formatRupees(p)}</td>`;
+    const heads = (h: Heads) => `<tr><td>IGST</td>${r(h.igstPaise)}</tr><tr><td>CGST</td>${r(h.cgstPaise)}</tr><tr><td>SGST / UTGST</td>${r(h.sgstPaise)}</tr>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>GSTR-3B figures</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}table{width:100%;border-collapse:collapse;margin-bottom:14px}h3{margin:14px 0 4px}</style></head><body>
+<h1 style="margin:0">GSTR-3B figures</h1><p style="color:#666">${esc(businessName)} · ${esc(own.ok ? own.gstin : "")} · ${monthName(month)}</p>
+<h3>3.1(a) Taxable sales</h3><table><tr><td>Taxable value</td>${r(g.outwardTaxablePaise)}</tr>${heads(g.outward)}${g.nilPaise > 0 ? `<tr><td>3.1(c) Nil-rated and exempt sales</td>${r(g.nilPaise)}</tr>` : ""}${g.reverseChargeSalesPaise > 0 ? `<tr><td>Sales where the buyer pays the tax (reverse charge)</td>${r(g.reverseChargeSalesPaise)}</tr>` : ""}</table>
+${g.interStateUnregistered.length > 0 ? `<h3>3.2 Other-State sales to unregistered buyers</h3><table><tr><th>Place of supply</th><th style="text-align:right">Taxable value</th><th style="text-align:right">IGST</th></tr>${g.interStateUnregistered.map((p) => `<tr><td>${esc(stateLabel(p.place))}</td>${r(p.taxablePaise)}${r(p.igstPaise)}</tr>`).join("")}</table>` : ""}
+<h3>4(A)(5) Input tax credit on purchases</h3><table>${heads(g.itc)}</table>
+<h3>6.1 Payment of tax</h3><table><tr><th></th><th style="text-align:right">Tax</th><th style="text-align:right">Paid by credit</th><th style="text-align:right">To pay in cash</th></tr>${PAY.map(([label, h]) => `<tr><td>${label}</td>${r(h.liabilityPaise)}${r(paidByCredit(h))}${r(h.cashPaise)}</tr>`).join("")}<tr><td><b>Total</b></td>${r(outputTax(g))}${r(outputTax(g) - g.payment.cashPaise)}<td style="text-align:right"><b>${formatRupees(g.payment.cashPaise)}</b></td></tr></table>
+<p>Credit carried to next month: IGST ${formatRupees(g.payment.creditLeft.igstPaise)} · CGST ${formatRupees(g.payment.creditLeft.cgstPaise)} · SGST ${formatRupees(g.payment.creditLeft.sgstPaise)}</p>
+<p style="font-size:11px;color:#666">${mayBeShort ? `${esc(SHORT_NOTE)} ` : ""}${esc(G3_NOTE)}</p>
+<p style="margin-top:24px;font-size:10px;color:#6b7280">Made with <b style="color:#0b2a5b;letter-spacing:2px">AQVIK</b> · free money &amp; business app · aqvik.com</p>
+</body></html>`;
+    const w = window.open("", "_blank");
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); w.focus(); w.print(); }
+  }
+
+  return (
+    <Card title="GSTR-3B figures">
+      <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Month
+        <select value={month} onChange={(e) => { setFailed(false); setMonth(e.target.value); }} className={input}>
+          {months.slice().reverse().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+        </select>
+      </label>
+      {mayBeShort ? <p className="mb-3 rounded-xl border border-amber-400/40 px-4 py-3 text-sm text-amber-300">{SHORT_NOTE}</p> : null}
+      {!ready ? (
+        <p className="text-sm text-muted">{failed ? "Could not read this month's bills. Check your connection and choose the month again." : "Reading this month's bills..."}</p>
+      ) : (
+        <div className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Stat label="GST to pay in cash" value={formatRupees(g.payment.cashPaise)} />
+            <Stat label={`Tax on sales (${g.invoices} GST invoice${g.invoices === 1 ? "" : "s"})`} value={formatRupees(outputTax(g))} />
+            <Stat label="Credit on purchases" value={formatRupees(inputTax(g))} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+            <div>
+              <h3 className="mb-1 text-sm font-medium">3.1(a) Taxable sales</h3>
+              <table className="w-full text-sm"><tbody>
+                <tr className="border-t border-hairline font-medium"><td className="py-1.5">Taxable value</td><td className="text-right">{formatRupees(g.outwardTaxablePaise)}</td></tr>
+                {headRows(g.outward)}
+                {g.nilPaise > 0 ? <tr className="border-t border-hairline"><td className="py-1.5">3.1(c) Nil-rated and exempt sales</td><td className="text-right">{formatRupees(g.nilPaise)}</td></tr> : null}
+                {g.reverseChargeSalesPaise > 0 ? <tr className="border-t border-hairline"><td className="py-1.5">Sales where the buyer pays the tax (reverse charge)</td><td className="text-right">{formatRupees(g.reverseChargeSalesPaise)}</td></tr> : null}
+              </tbody></table>
+              {g.creditNotes + g.debitNotes > 0 ? <p className="mt-1 text-xs text-muted">Counted here: {g.creditNotes} credit note{g.creditNotes === 1 ? "" : "s"} (taken off) and {g.debitNotes} debit note{g.debitNotes === 1 ? "" : "s"} (added), by the note&apos;s date.</p> : null}
+            </div>
+            <div>
+              <h3 className="mb-1 text-sm font-medium">4(A)(5) Input tax credit on purchases</h3>
+              <table className="w-full text-sm"><tbody>{headRows(g.itc)}</tbody></table>
+              <p className="mt-1 text-xs text-muted">From {g.itcPurchases} purchase{g.itcPurchases === 1 ? "" : "s"} with the supplier&apos;s GSTIN.</p>
+              {g.noCreditPurchases > 0 ? <p className="mt-1 text-xs text-amber-300">{g.noCreditPurchases} purchase{g.noCreditPurchases === 1 ? "" : "s"} with tax but without a valid supplier GSTIN: no credit on {g.noCreditPurchases === 1 ? "it" : "these"}. Open the purchase in the app and check the GSTIN.</p> : null}
+            </div>
+          </div>
+          {g.interStateUnregistered.length > 0 ? (
+            <div>
+              <h3 className="mb-1 text-sm font-medium">3.2 Other-State sales to unregistered buyers</h3>
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted"><tr><th className="py-1.5">Place of supply</th><th className="text-right">Taxable value</th><th className="text-right">IGST</th></tr></thead>
+                <tbody>{g.interStateUnregistered.map((p) => <tr key={p.place} className="border-t border-hairline"><td className="py-1.5">{stateLabel(p.place)}</td><td className="text-right">{formatRupees(p.taxablePaise)}</td><td className="text-right">{formatRupees(p.igstPaise)}</td></tr>)}</tbody>
+              </table>
+            </div>
+          ) : null}
+          <div>
+            <h3 className="mb-1 text-sm font-medium">Credit left from last month (optional)</h3>
+            <div className="grid max-w-md grid-cols-3 gap-2">
+              {(["igst", "cgst", "sgst"] as const).map((k) => (
+                <label key={k} className="grid gap-1 text-xs text-muted">{k.toUpperCase()}
+                  <input inputMode="decimal" value={opening[k]} onChange={(e) => setOpening((o) => ({ ...o, [k]: e.target.value }))} className={`${input} min-w-0`} placeholder="0" />
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">See your electronic credit ledger on the GST portal. AQVIK does not know it, and does not keep what you type here.</p>
+          </div>
+          <div>
+            <h3 className="mb-1 text-sm font-medium">6.1 Payment of tax</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted"><tr><th className="py-1.5" /><th className="text-right">Tax</th><th className="text-right">Paid by credit</th><th className="text-right">To pay in cash</th></tr></thead>
+                <tbody>
+                  {PAY.map(([label, h]) => (
+                    <tr key={label} className="border-t border-hairline"><td className="py-1.5">{label}</td><td className="text-right">{formatRupees(h.liabilityPaise)}</td><td className="text-right">{formatRupees(paidByCredit(h))}</td><td className="text-right">{formatRupees(h.cashPaise)}</td></tr>
+                  ))}
+                  <tr className="border-t border-hairline font-medium"><td className="py-1.5">Total</td><td className="text-right">{formatRupees(outputTax(g))}</td><td className="text-right">{formatRupees(outputTax(g) - g.payment.cashPaise)}</td><td className="text-right">{formatRupees(g.payment.cashPaise)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1 text-xs text-muted">Credit carried to next month: IGST {formatRupees(g.payment.creditLeft.igstPaise)} · CGST {formatRupees(g.payment.creditLeft.cgstPaise)} · SGST {formatRupees(g.payment.creditLeft.sgstPaise)}</p>
+          </div>
+          <button onClick={print} className="justify-self-start rounded-xl bg-primary px-4 py-2 font-medium text-black">Print / PDF</button>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">{G3_NOTE}</p>
+    </Card>
   );
 }
 

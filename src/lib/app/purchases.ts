@@ -4,6 +4,7 @@
  * purchase stays in the app, because it also moves stock on the phone.
  * Pure; tested in purchases.test.ts.
  */
+import { checkGstin } from "../gst/gstin.ts";
 export interface PurchaseRow {
   id: string; number: string; date: string; supplierName: string; billNumber: string; supplierGstin: string;
   mode: string; taxablePaise: number; gstPaise: number; totalPaise: number; lines: number;
@@ -32,7 +33,8 @@ export function purchaseMonth(rows: readonly PurchaseRow[], month: string) {
     count: inMonth.length,
     totalPaise: inMonth.reduce((s, r) => s + r.totalPaise, 0),
     gstPaise: inMonth.reduce((s, r) => s + r.gstPaise, 0),
-    claimableGstPaise: inMonth.filter((r) => r.supplierGstin.trim() !== "").reduce((s, r) => s + r.gstPaise, 0),
+    // Credit only from a supplier whose GSTIN is a real one, as the app counts it: a mistyped number earns none.
+    claimableGstPaise: inMonth.filter((r) => checkGstin(r.supplierGstin).ok).reduce((s, r) => s + r.gstPaise, 0),
     udhaarPaise: inMonth.filter((r) => r.mode === "udhaar").reduce((s, r) => s + r.totalPaise, 0),
   };
 }
