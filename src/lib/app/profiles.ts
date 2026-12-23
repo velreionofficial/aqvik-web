@@ -106,6 +106,83 @@ export function mergeDocs(mine: unknown, theirs: unknown): unknown {
   return mine;
 }
 
+const isPlain = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.isArray(v);
+/** The same content, whatever order its keys were written in (the phone and this page write them differently). */
+const canon = (v: unknown): string | undefined => JSON.stringify(v, (_key, value: unknown) => {
+  if (!isPlain(value)) return value;
+  const sorted: Rec = {};
+  for (const key of Object.keys(value).sort()) sorted[key] = value[key];
+  return sorted;
+});
+const same = (a: unknown, b: unknown): boolean => a === b || canon(a) === canon(b);
+const isCounter = (key: string) => /^next([A-Z][A-Za-z]*)?$/.test(key);
+
+/**
+ * The app's merge3 (features/profiles/docMerge.ts), kept identical: merges this
+ * side's copy with the other side's, knowing the copy both started from. A field
+ * or record only one side changed takes that side's change; a deletion stays
+ * deleted unless the other side changed that record; maps merge entry by entry;
+ * only a record both sides changed is decided by its time of change, then by
+ * `mine`. Without `base` it is mergeDocs.
+ */
+export function merge3(base: unknown, mine: unknown, theirs: unknown): unknown {
+  if (theirs === null || theirs === undefined) return mine;
+  if (mine === null || mine === undefined) return theirs;
+  if (base === null || base === undefined) return mergeDocs(mine, theirs);
+  return three(base, mine, theirs);
+}
+
+function three(base: unknown, mine: unknown, theirs: unknown): unknown {
+  if (same(mine, theirs)) return mine;
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base)) return mine;
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const records = (v: unknown[]): v is Rec[] => v.length === 0 || isRecordList(v);
+    if (!records(mine) || !records(theirs)) return mine;
+    const was = new Map<string, Rec>((Array.isArray(base) && isRecordList(base) ? base : []).map((r) => [r.id as string, r]));
+    const other = new Map<string, Rec>(theirs.map((r) => [r.id as string, r]));
+    const out: Rec[] = [];
+    const here = new Set<string>();
+    for (const m of mine) {
+      const id = m.id as string;
+      here.add(id);
+      const t = other.get(id);
+      const before = was.get(id);
+      if (t) {
+        out.push(same(m, t) ? m : before && same(m, before) ? t : before && same(t, before) ? m : stamp(t) > stamp(m) ? t : m);
+        continue;
+      }
+      if (before && same(m, before)) continue;
+      out.push(m);
+    }
+    for (const t of theirs) {
+      const id = t.id as string;
+      if (here.has(id)) continue;
+      const before = was.get(id);
+      if (before && same(t, before)) continue;
+      out.push(t);
+    }
+    return out;
+  }
+  if (isPlain(mine) && isPlain(theirs)) {
+    const was: Rec = isPlain(base) ? base : {};
+    const out: Rec = {};
+    for (const key of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      const inMine = key in mine; const inTheirs = key in theirs;
+      if (inMine && inTheirs) {
+        const a = mine[key]; const b = theirs[key];
+        out[key] = isCounter(key) && typeof a === "number" && typeof b === "number" ? Math.max(a, b) : three(was[key], a, b);
+        continue;
+      }
+      const value = inMine ? mine[key] : theirs[key];
+      if (key in was && same(value, was[key])) continue;
+      out[key] = value;
+    }
+    return out;
+  }
+  return mine;
+}
+
 /** Rupees typed by a person to integer paise; null when it is not a positive amount. */
 export function rupeesToPaise(text: string): number | null {
   const clean = text.replace(/[,\s₹]/g, "");

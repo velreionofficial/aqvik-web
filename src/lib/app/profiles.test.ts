@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { accountInProfile, inProfile, mergeDocs, parseProfiles, partyInProfile, rupeesToPaise, tagsFor, type Profile } from "./profiles.ts";
+import { accountInProfile, inProfile, merge3, mergeDocs, parseProfiles, partyInProfile, rupeesToPaise, tagsFor, type Profile } from "./profiles.ts";
 
 const personal: Profile = { id: "personal", packId: "salaried" };
 const shop: Profile = { id: "business", packId: "kirana" };
@@ -64,4 +64,22 @@ test("S48: a freelance profile is kept apart like a business; a student profile 
   assert.equal(inProfile(["book:shop", "prof:biz-freelance"], free), true);
   assert.equal(inProfile(null, home), true);
   assert.equal(tagsFor(home), undefined);
+});
+
+test("S97 merge3: only what this page changed is laid over the phone's newer copy", () => {
+  // Business details: the page changed the phone number; meanwhile the phone changed the address and made two invoices.
+  const base = { legalName: "Mahadev Traders", address: "Old road", phone: "", nextInvoiceSeq: 7, bankName: "SBI" };
+  const page = { ...base, phone: "9000000001" };
+  const phone = { ...base, address: "Station road", nextInvoiceSeq: 9 };
+  assert.deepEqual(merge3(base, page, phone), { legalName: "Mahadev Traders", address: "Station road", phone: "9000000001", nextInvoiceSeq: 9, bankName: "SBI" });
+  // The old merge wrote the page's stale address over the phone's.
+  assert.equal((mergeDocs(page, phone) as { address: string }).address, "Old road");
+  // Records: each side's own change, a deletion kept, both sides' additions.
+  const list = [{ id: "a", v: 1 }, { id: "b", v: 1 }, { id: "c", v: 1 }];
+  assert.deepEqual(merge3(list, [{ id: "a", v: 2 }, { id: "b", v: 1 }, { id: "c", v: 1 }, { id: "d", v: 1 }], [{ id: "a", v: 1 }, { id: "b", v: 5 }, { id: "e", v: 1 }]),
+    [{ id: "a", v: 2 }, { id: "b", v: 5 }, { id: "d", v: 1 }, { id: "e", v: 1 }]);
+  // Marks on both sides of an attendance sheet are all kept.
+  assert.deepEqual(merge3({ marks: { s1: { d1: "P" } } }, { marks: { s1: { d1: "P" }, s2: { d1: "A" } } }, { marks: { s1: { d1: "P", d2: "P" } } }), { marks: { s1: { d1: "P", d2: "P" }, s2: { d1: "A" } } });
+  // With no starting copy it is the old merge, which drops nothing.
+  assert.deepEqual(merge3(undefined, [{ id: "a" }], [{ id: "b" }]), [{ id: "a" }, { id: "b" }]);
 });

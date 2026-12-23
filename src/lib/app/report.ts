@@ -12,6 +12,15 @@ export const monthOf = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
+/**
+ * The LOCAL calendar day of an ISO time. Never slice the text: that is the UTC day, and
+ * an entry made at 1 a.m. in India would show (and count) under the day before.
+ */
+export const dayOf = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 export function lastMonths(today: string, count: number): string[] {
   let y = Number(today.slice(0, 4)); let m = Number(today.slice(5, 7));
   const out: string[] = [];

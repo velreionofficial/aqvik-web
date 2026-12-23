@@ -19,11 +19,12 @@ export const PF = {
     ceilingPaise: 25000_00,
 } as const;
 
-export const ESI = { employeeBp: 75, employerBp: 325, ceilingPaise: 21000_00, dailyExemptPaise: 176_00 } as const;
+// S97: Rs 25,000 for a worker with a disability (S.O. 6339(E), 20 November 2026), marked by the owner in the app.
+export const ESI = { employeeBp: 75, employerBp: 325, ceilingPaise: 21000_00, higherCeilingPaise: 25000_00, dailyExemptPaise: 176_00 } as const;
 
 export const PF_ESI_FILE = "pf-esi.json";
 
-export interface StaffChoice { pf: boolean; esi: boolean }
+export interface StaffChoice { pf: boolean; esi: boolean; esiHigher?: boolean }
 export interface PfEsiSettings {
     /** PF wages (basic + DA) as a percent of the salary. The wage code asks for at least 50. */
     basicPercent: number;
@@ -38,7 +39,9 @@ export function parseSettings(raw: unknown): PfEsiSettings {
     const v = (raw && typeof raw === "object" ? raw : {}) as Partial<PfEsiSettings>;
     const staff: Record<string, StaffChoice> = {};
     for (const [id, c] of Object.entries(v.staff && typeof v.staff === "object" ? v.staff : {})) {
-        if (id && c && typeof c === "object") { staff[id] = { pf: (c as StaffChoice).pf === true, esi: (c as StaffChoice).esi === true }; }
+        if (id && c && typeof c === "object") {
+            staff[id] = { pf: (c as StaffChoice).pf === true, esi: (c as StaffChoice).esi === true, ...((c as StaffChoice).esiHigher === true ? { esiHigher: true } : {}) };
+        }
     }
     const basic = Number(v.basicPercent);
     const ceiling = Number(v.ceilingPaise);
@@ -71,6 +74,8 @@ export interface SheetRow {
     pf: boolean; esi: boolean;
     /** Why ESI is not charged although switched on: the salary is above the ceiling. */
     esiAbove: boolean;
+    /** The limit that applies to this worker: Rs 25,000 when marked for the higher limit, else Rs 21,000. */
+    esiCeilingPaise: number;
     pfWagesPaise: number;
     pfEmployeePaise: number;
     epsPaise: number;
@@ -89,13 +94,14 @@ export function sheetRow(w: StaffWages, s: PfEsiSettings): SheetRow {
     const pfWagesPaise = pf ? Math.min(s.ceilingPaise, mulDivRound(w.earnedPaise, s.basicPercent, 100)) : 0;
     const pfEmployeePaise = rupee(mulDivRound(pfWagesPaise, PF.employeeBp, 10000));
     const epsPaise = rupee(mulDivRound(pfWagesPaise, PF.epsBp, 10000));
-    const esiCovered = choice.esi && w.salaryPaise <= ESI.ceilingPaise;
+    const esiCeilingPaise = choice.esiHigher === true ? ESI.higherCeilingPaise : ESI.ceilingPaise;
+    const esiCovered = choice.esi && w.salaryPaise <= esiCeilingPaise;
     const esi = esiCovered && w.earnedPaise > 0;
     const lowWage = w.paidDays > 0 && w.earnedPaise / w.paidDays <= ESI.dailyExemptPaise;
     const esiEmployeePaise = esi && !lowWage ? rupeeUp(mulDivRound(w.earnedPaise, ESI.employeeBp, 10000)) : 0;
     const esiEmployerPaise = esi ? rupeeUp(mulDivRound(w.earnedPaise, ESI.employerBp, 10000)) : 0;
     return {
-        id: w.id, name: w.name, earnedPaise: w.earnedPaise, pf: choice.pf, esi: choice.esi, esiAbove: choice.esi && !esiCovered,
+        id: w.id, name: w.name, earnedPaise: w.earnedPaise, pf: choice.pf, esi: choice.esi, esiAbove: choice.esi && !esiCovered, esiCeilingPaise,
         pfWagesPaise, pfEmployeePaise, epsPaise, pfEmployerPaise: pfEmployeePaise - epsPaise, edliPaise: rupee(mulDivRound(pfWagesPaise, PF.edliBp, 10000)),
         esiEmployeePaise, esiEmployerPaise, netPaise: w.earnedPaise - pfEmployeePaise - esiEmployeePaise,
     };

@@ -15,18 +15,20 @@ export interface Business { legalName?: string; tradeName?: string; address?: st
 
 /** A line's amount in paise: its own amount, else quantity x rate. */
 export function linePaise(l: BillLine): number {
-  const amount = Number(l.amount);
+  if (!l || typeof l !== "object") return 0;   // S97: a line that is not a record counts for nothing, it does not break the page
+  const amount = typeof l.amount === "string" || typeof l.amount === "number" ? Number(l.amount) : NaN;
   if (l.amount && Number.isFinite(amount)) return Math.round(amount * 100);
   const q = Number(l.quantity);
   const r = Number(l.rate);
   return Number.isFinite(q) && Number.isFinite(r) ? Math.round(q * r * 100) : 0;
 }
 
-export const billTotalPaise = (b: Bill) => (b.lines ?? []).reduce((s, l) => s + linePaise(l), 0);
+const linesOf = (b: Bill): BillLine[] => (Array.isArray(b?.lines) ? b.lines.filter((l) => Boolean(l) && typeof l === "object") : []);
+export const billTotalPaise = (b: Bill) => linesOf(b).reduce((s, l) => s + linePaise(l), 0);
 
 export function billHtml(bill: Bill, business: Business): string {
   const name = business.tradeName || business.legalName || "";
-  const rows = (bill.lines ?? []).map((l, i) => `<tr><td>${i + 1}</td><td>${l.date ? day(l.date) : ""}</td><td>${esc(l.rst)}</td><td>${esc(l.vehicle)}</td><td>${esc(l.place)}</td><td>${esc(l.material)}</td><td class="n">${esc(l.quantity)} ${esc(l.unit)}</td><td class="n">${esc(l.rate)}</td><td class="n">${formatRupees(linePaise(l))}</td></tr>`).join("");
+  const rows = linesOf(bill).map((l, i) => `<tr><td>${i + 1}</td><td>${l.date ? day(l.date) : ""}</td><td>${esc(l.rst)}</td><td>${esc(l.vehicle)}</td><td>${esc(l.place)}</td><td>${esc(l.material)}</td><td class="n">${esc(l.quantity)} ${esc(l.unit)}</td><td class="n">${esc(l.rate)}</td><td class="n">${formatRupees(linePaise(l))}</td></tr>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(bill.number)}</title><style>
 body{font-family:Helvetica,Arial,sans-serif;font-size:11px;color:#111;margin:18px 22px}
 h1{font-size:20px;color:#0b2a5b;margin:0}table{width:100%;border-collapse:collapse;margin-top:10px}

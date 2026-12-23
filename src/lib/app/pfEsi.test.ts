@@ -42,3 +42,15 @@ test("reads the app's settings and falls back when they are odd", () => {
   assert.deepEqual(parseSettings({ basicPercent: 60, ceilingPaise: 1500000, staff: { a: { pf: true }, b: "x" } }), { basicPercent: 60, ceilingPaise: 1500000, staff: { a: { pf: true, esi: false } } });
   assert.equal(parseSettings({ basicPercent: 0, ceilingPaise: -1 }).basicPercent, 50);
 });
+
+test("S97: a worker marked for the higher ESI limit is covered up to Rs 25,000, exactly as in the app", () => {
+  const settings = (higher: boolean) => parseSettings({ staff: { s1: { pf: false, esi: true, ...(higher ? { esiHigher: true } : {}) } } });
+  const at = (rupees: number, higher: boolean) => sheetRow({ id: "s1", name: "Ravi", salaryPaise: rupees * 100, earnedPaise: rupees * 100, paidDays: 30 }, settings(higher));
+  assert.deepEqual([at(23000, false).esiAbove, at(23000, false).esiEmployerPaise, at(23000, false).esiCeilingPaise], [true, 0, 2100000]);
+  assert.deepEqual([at(23000, true).esiAbove, at(23000, true).esiEmployeePaise, at(23000, true).esiEmployerPaise, at(23000, true).esiCeilingPaise], [false, 17300, 74800, 2500000]);
+  assert.equal(at(25000, true).esiAbove, false);
+  assert.equal(at(25001, true).esiAbove, true);
+  assert.equal(at(18000, true).esiEmployerPaise, at(18000, false).esiEmployerPaise);
+  // Only a true mark counts.
+  assert.deepEqual(parseSettings({ staff: { s1: { esi: true, esiHigher: "yes" } } }).staff, { s1: { pf: false, esi: true } });
+});

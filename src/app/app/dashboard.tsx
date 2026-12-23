@@ -8,13 +8,14 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { billHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
+import { billHtml, billTotalPaise, type Business } from "@/lib/app/billPrint";
 import { buildBill, buildTrip, lineFromTrip, linePaise, pushBody, tripProblem, tripsToBill, type BillLineInput, type PlannedEntry, type TripInput, type TripRecord } from "@/lib/app/business";
 import {
-  accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, mergeDocs, parseProfiles, partyInProfile,
+  accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, partyInProfile,
   profileName, rupeesToPaise, tagsFor, type Profile,
 } from "@/lib/app/profiles";
-import { biggestSpends, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
+import { biggestSpends, dayOf, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
+import { billsOf, businessOf, photoIndexOf, rows as safeRows, text, textMap } from "@/lib/app/safe";
 import { tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
 import { spokenOverview } from "@/lib/app/spoken";
 import { ListenButton } from "./listen";
@@ -22,7 +23,7 @@ import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, pl
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
 import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
 import { godownView, hasGodowns, qtyText } from "@/lib/app/godowns";
-import { depositBy, ESI, parseSettings, PF_ESI_FILE, sheet } from "@/lib/app/pfEsi";
+import { depositBy, parseSettings, PF_ESI_FILE, sheet } from "@/lib/app/pfEsi";
 import { gstr3b, inputTax, outputTax, type HeadPayment, type Heads } from "@/lib/app/gstr3b";
 import { hasRegister, monthFiles, registerDocs, shortUpTo } from "@/lib/app/salesRegister";
 import { checkGstin } from "@/lib/gst/gstin";
@@ -59,12 +60,17 @@ async function api<T>(path: string, init?: { method?: "GET" | "POST" | "PUT"; bo
 }
 
 /** Save a profile file, merging with the server's copy if the phone changed it meanwhile. */
-async function saveDoc(folder: string, name: string, body: unknown, baseRev: number): Promise<Doc | null> {
+/**
+ * Save a file changed on this page. `base` is the copy the change was made from: if the phone
+ * saved meanwhile, only what THIS page changed is laid over the phone's newer copy (merge3), so
+ * a stale field carried along in `body` never writes over what the phone changed.
+ */
+async function saveDoc(folder: string, name: string, body: unknown, baseRev: number, base?: unknown): Promise<Doc | null> {
   const path = `profile-docs/${folder}/${name}`;
   let res = await api<Doc>(path, { method: "PUT", body: { body, baseRev, savedBy: "web" } });
   if (res.status === 409) {
     const current = await api<Doc>(path);
-    const merged = current.status === 200 ? mergeDocs(body, current.data.body) : body;
+    const merged = current.status === 200 ? merge3(base, body, current.data.body) : body;
     res = await api<Doc>(path, { method: "PUT", body: { body: merged, baseRev: current.status === 200 ? current.data.rev : 0, savedBy: "web" } });
   }
   return res.status < 300 ? res.data : null;
@@ -87,7 +93,6 @@ async function saveFresh<R>(folder: string, name: string, file: unknown, rev: nu
   return res.status < 300 ? built.result : null;
 }
 
-const monthKey = (iso: string) => iso.slice(0, 7);
 
 export function Dashboard() {
   const [loading, setLoading] = useState(true);
@@ -132,28 +137,33 @@ export function Dashboard() {
   const fallback: Profile = { id: "personal", packId: "salaried" };
   const active: Profile = profiles.find((p) => p.id === activeId) ?? profiles.find(isBusiness) ?? profiles[0] ?? fallback;
   const multi = profiles.length > 1;
-  const accountMap = (doc("_user", "account-profiles.json")?.body ?? {}) as Record<string, string>;
-  const partyMap = (doc("_user", "party-profiles.json")?.body ?? {}) as Record<string, string>;
+  // S97: every file below is read through lib/app/safe - one entry that is not a record no longer blanks the whole page.
+  const accountMap = textMap(doc("_user", "account-profiles.json")?.body);
+  const partyMap = textMap(doc("_user", "party-profiles.json")?.body);
   const folder = docFolder(active);
-  const list = <T,>(name: string, key?: string): T[] => {
+  /** A list in a file (the file itself, or one field of it), exactly as the file holds it. */
+  const listOf = (name: string, key?: string): unknown => {
     const b = doc(folder, name)?.body;
-    const v = key && b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>)[key] : b;
-    return Array.isArray(v) ? (v as T[]) : [];
+    return key && b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>)[key] : b;
   };
   const tripsDoc = doc(folder, "trips.json");
   const billsDoc = doc(folder, "supply-bills.json");
-  const vehicles = list<{ id: string; number?: string }>("vehicles.json");
+  const vehicles = safeRows(listOf("vehicles.json"), ["number", "type", "purchaseDate"]);
+  const staff = safeRows(listOf("staff.json"), ["name", "role", "salary"]);
+  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst"]);
+  const bills = billsOf(listOf("supply-bills.json", "bills"));
   // Photos: which entry has which photo files (the app's photos.json in this profile's folder).
-  const photoIndex = (doc(folder, "photos.json")?.body ?? {}) as Record<string, Array<{ file?: string }>>;
+  const photoIndex = photoIndexOf(doc(folder, "photos.json")?.body);
 
   const myAccounts = accounts.filter((a) => a.isActive !== false && (!multi || accountInProfile(a.id, accountMap, active, ids)));
   const myEntries = entries.filter((e) => !multi || inProfile(e.tags ?? null, active));
   const myParties = parties.filter((p) => p.partyType !== "supplier" && (!multi || partyInProfile(p.id, partyMap, active, ids)));
-  const thisMonth = monthKey(new Date().toISOString());
-  const monthIn = myEntries.filter((e) => e.type === "income" && monthKey(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
-  const monthOut = myEntries.filter((e) => e.type === "expense" && monthKey(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
+  // The month the user is living in, and each entry's own local month: an entry made at 1 a.m. on the 1st is this month's.
+  const thisMonth = localToday().slice(0, 7);
+  const monthIn = myEntries.filter((e) => e.type === "income" && monthOf(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
+  const monthOut = myEntries.filter((e) => e.type === "expense" && monthOf(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
   const balance = myAccounts.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
-  const business = (doc(folder, "business.json")?.body ?? {}) as Business;
+  const business = businessOf(doc(folder, "business.json")?.body);
   const tabs = withGodowns(tabsFor(active.packId), hasGodowns(doc(folder, "godowns.json")?.body));
   const folderDocs = useMemo(() => docs.filter((x) => x.profileId === folder), [docs, folder]);
   // A tab the open profile does not have (switching from Transport to Personal on Trips) shows Overview.
@@ -230,10 +240,10 @@ export function Dashboard() {
             <tbody>
               {myEntries.slice(0, 300).map((e) => (
                 <tr key={e.id} className="border-t border-hairline">
-                  <td className="py-2">{e.occurredAt.slice(0, 10)}</td><td>{e.type}</td><td className="max-w-[24ch] truncate">{e.note ?? ""}</td>
+                  <td className="py-2">{dayOf(e.occurredAt)}</td><td>{e.type}</td><td className="max-w-[24ch] truncate">{e.note ?? ""}</td>
                   <td className={`text-right ${e.type === "income" ? "text-emerald-400" : e.type === "expense" ? "text-red-400" : ""}`}>{formatRupees(e.amount)}</td>
-                  <td className="pl-3 text-right">{(photoIndex[e.id] ?? []).filter((p) => typeof p.file === "string").map((p, i) => (
-                    <button key={p.file} className="text-primary" onClick={() => void openPhoto(p.file as string)}>Photo {i + 1}</button>
+                  <td className="pl-3 text-right">{(photoIndex[e.id] ?? []).map((p, i) => (
+                    <button key={p.file} className="text-primary" onClick={() => void openPhoto(p.file)}>Photo {i + 1}</button>
                   ))}</td>
                 </tr>
               ))}
@@ -259,29 +269,29 @@ export function Dashboard() {
       {shown === "Trips" ? (
         <div className="grid gap-6">
         <AddTrip profile={active} vehicles={vehicles} customers={myParties} accounts={myAccounts}
-          drivers={list<{ id: string; name: string; role?: string }>("staff.json").filter((p) => p.role !== "khalasi")}
+          drivers={staff.filter((p) => p.role !== "khalasi")}
           file={tripsDoc?.body} rev={tripsDoc?.rev ?? 0} folder={folder} onDone={load} />
         <Card title="Trips">
-          <SimpleTable rows={list<Record<string, unknown>>("trips.json", "trips").slice().reverse()} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
+          <SimpleTable rows={trips.slice().reverse()} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
         </Card>
         </div>
       ) : null}
 
       {shown === "Vehicles" ? (
         <Card title="Vehicles">
-          <SimpleTable rows={list<Record<string, unknown>>("vehicles.json")} cols={[["number", "Number"], ["type", "Type"], ["purchaseDate", "Bought"]]} />
+          <SimpleTable rows={vehicles} cols={[["number", "Number"], ["type", "Type"], ["purchaseDate", "Bought"]]} />
         </Card>
       ) : null}
 
       {shown === "Bills" ? (
         <div className="grid gap-6">
         <AddBill profile={active} customers={myParties} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
-          trips={list<TripRecord>("trips.json", "trips")} vehicles={vehicles} />
+          trips={trips} vehicles={vehicles} />
         <Card title="Supply bills">
           <table className="w-full text-sm">
             <thead className="text-left text-muted"><tr><th className="py-2">Bill</th><th>Date</th><th>Customer</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>
-              {list<Bill & { id: string }>("supply-bills.json", "bills").slice().reverse().map((b) => (
+              {bills.slice().reverse().map((b) => (
                 <tr key={b.id} className="border-t border-hairline">
                   <td className="py-2">{b.number}{b.status === "cancelled" ? " (cancelled)" : ""}</td><td>{b.date}</td><td>{b.customerName}</td>
                   <td className="text-right">{formatRupees(billTotalPaise(b))}</td>
@@ -332,8 +342,8 @@ export function Dashboard() {
       {shown === "Attendance" ? (
         <div className="grid gap-6 [&>*]:min-w-0">
           <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
-            staff={list<{ id: string; name: string; role?: string; salary?: string }>("staff.json")} onDone={load} />
-          <PfEsiCard staff={list<{ id: string; name: string; salary?: string }>("staff.json")} marksFile={doc(folder, "attendance.json")?.body}
+            staff={staff} onDone={load} />
+          <PfEsiCard staff={staff} marksFile={doc(folder, "attendance.json")?.body}
             settingsFile={doc(folder, PF_ESI_FILE)?.body} businessName={business.tradeName || business.legalName || profileName(active)} />
         </div>
       ) : null}
@@ -342,7 +352,7 @@ export function Dashboard() {
         <Standing p={position({
           accounts: myAccounts.map((a) => ({ type: a.type ?? "bank", balancePaise: Math.round(Number(a.currentBalance) || 0) })),
           // Staff are khata parties too, but an advance to a driver is not a customer's udhaar: the app leaves them out, so this does.
-          customerBalances: myParties.filter((p) => !list<{ id?: string }>("staff.json").some((s) => s.id === p.id)).map((p) => p.netPaise ?? 0),
+          customerBalances: myParties.filter((p) => !staff.some((s) => s.id === p.id)).map((p) => p.netPaise ?? 0),
           supplierDues: parties.filter((p) => p.partyType === "supplier" && (!multi || partyInProfile(p.id, partyMap, active, ids))).map((p) => -(p.netPaise ?? 0)),
           stockPaise: stockValue(doc(folder, "products.json")?.body),
           file: parsePosition(doc(folder, "position.json")?.body),
@@ -379,8 +389,10 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className="rounded-2xl border border-hairline p-5"><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></div>;
 }
 
+// S97: whatever is inside a card scrolls sideways INSIDE the card when it is wider than the screen (a table with a
+// long customer name on a phone); before, it pushed the whole page sideways. The title wraps instead of running off.
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="min-w-0 rounded-2xl border border-hairline p-5"><h2 className="mb-3 text-lg font-medium">{title}</h2>{children}</section>;
+  return <section className="min-w-0 rounded-2xl border border-hairline p-5"><h2 className="mb-3 text-lg font-medium [overflow-wrap:anywhere]">{title}</h2><div className="overflow-x-auto">{children}</div></section>;
 }
 
 function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; cols: Array<[string, string]> }) {
@@ -389,20 +401,22 @@ function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; col
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-left text-muted"><tr>{cols.map(([, h]) => <th key={h} className="py-2 pr-3">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={String(r.id ?? i)} className="border-t border-hairline">{cols.map(([k]) => <td key={k} className="py-2 pr-3">{String(r[k] ?? "")}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map((r, i) => <tr key={text(r.id) || String(i)} className="border-t border-hairline">{cols.map(([k]) => <td key={k} className="py-2 pr-3">{text(r[k])}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
 }
 
-const input = "rounded-xl border border-hairline bg-surface px-3 py-2 text-foreground outline-none focus:border-primary";
+// S97: "min-w-0 max-w-full" - a dropdown is as wide as its longest choice, so one long account or customer name made
+// the dropdown, the form around it and then the whole page wider than a phone. A field now never outgrows its place.
+const input = "min-w-0 max-w-full rounded-xl border border-hairline bg-surface px-3 py-2 text-foreground outline-none focus:border-primary";
 
 function AddEntry({ profile, accounts, onDone }: { profile: Profile; accounts: Account[]; onDone: () => void }) {
   const [type, setType] = useState<"income" | "expense">("expense");
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState("");
   const [note, setNote] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localToday());
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function save() {
@@ -448,7 +462,7 @@ function AddCustomer({ profile, partyMap, mapRev, onDone }: { profile: Profile; 
       if (res.status >= 300) { setMsg("Could not add."); return; }
       // A customer made in a second business belongs to it, exactly as in the app.
       if (isBusiness(profile) && !isLegacy(profile)) {
-        await saveDoc("_user", "party-profiles.json", { ...partyMap, [res.data.id]: profile.id }, mapRev);
+        await saveDoc("_user", "party-profiles.json", { ...partyMap, [res.data.id]: profile.id }, mapRev, partyMap);
       }
       setName(""); setPhone(""); setMsg("Added."); onDone();
     } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
@@ -474,7 +488,7 @@ function BusinessForm({ folder, current, rev, onDone }: { folder: string; curren
   async function save() {
     try {
       // Only the edited fields change: every other field (invoice numbers, bank) stays as the phone has it.
-      const saved = await saveDoc(folder, "business.json", { ...(current as Record<string, unknown>), ...form }, rev);
+      const saved = await saveDoc(folder, "business.json", { ...(current as Record<string, unknown>), ...form }, rev, current);
       setMsg(saved ? "Saved. The phone picks it up on its next sync." : "Could not save.");
       if (saved) onDone();
     } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
@@ -529,7 +543,7 @@ const fileList = (file: unknown, key: string): unknown[] => {
 function AddTrip({ profile, vehicles, customers, accounts, drivers, file, rev, folder, onDone }: {
   profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; drivers: Array<{ id: string; name: string }>; file: unknown; rev: number; folder: string; onDone: () => void;
 }) {
-  const blank: TripInput = { date: new Date().toISOString().slice(0, 10), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "", driverId: "", advance: "" };
+  const blank: TripInput = { date: localToday(), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "", driverId: "", advance: "" };
   const [t, setT] = useState<TripInput>(blank);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -592,7 +606,7 @@ function AddTrip({ profile, vehicles, customers, accounts, drivers, file, rev, f
 function AddBill({ profile, customers, file, rev, folder, onDone, trips, vehicles }: {
   profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const emptyLine: BillLineInput = { date: today, rst: "", vehicle: "", place: "", material: "", quantity: "", unit: "ton", rate: "" };
   const [customerId, setCustomerId] = useState("");
   const [date, setDate] = useState(today);
@@ -847,7 +861,7 @@ function Report({ profile, entries }: { profile: Profile; entries: Entry[] }) {
       {big.length > 0 ? (
         <Card title="Biggest spends">
           <table className="w-full text-sm"><tbody>
-            {big.map((e, i) => <tr key={e.id ?? i} className="border-t border-hairline"><td className="py-2">{e.occurredAt.slice(0, 10)}</td><td className="max-w-[28ch] truncate">{e.note ?? ""}</td><td className="text-right">{formatRupees(e.amount)}</td></tr>)}
+            {big.map((e, i) => <tr key={e.id ?? i} className="border-t border-hairline"><td className="py-2">{dayOf(e.occurredAt)}</td><td className="max-w-[28ch] truncate">{e.note ?? ""}</td><td className="text-right">{formatRupees(e.amount)}</td></tr>)}
           </tbody></table>
         </Card>
       ) : null}
@@ -1496,7 +1510,7 @@ function PfEsiCard({ staff, marksFile, settingsFile, businessName }: {
             {sh.rows.map((r) => (
               <tr key={r.id} className="border-t border-hairline align-top">
                 <td className="py-2">{r.name}<span className="block text-xs text-muted">{[r.pf ? "PF" : "", r.esi ? "ESI" : ""].filter(Boolean).join(" + ") || "Not under PF or ESI"}
-                  {r.earnedPaise === 0 ? " · no monthly salary set" : r.esiAbove ? ` · salary above ${formatRupees(ESI.ceilingPaise)}, so no ESI` : ""}</span></td>
+                  {r.earnedPaise === 0 ? " · no monthly salary set" : r.esiAbove ? ` · salary above ${formatRupees(r.esiCeilingPaise)}, so no ESI` : ""}</span></td>
                 <td className="text-right">{formatRupees(r.earnedPaise)}</td><td className="text-right">{formatRupees(r.pfEmployeePaise)}</td>
                 <td className="text-right">{formatRupees(r.esiEmployeePaise)}</td><td className="text-right">{formatRupees(r.netPaise)}</td>
               </tr>

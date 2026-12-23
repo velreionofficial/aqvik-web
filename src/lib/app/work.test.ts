@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { expectedReceipt, planPaidIncome, readWorkFile, withNewWork, withWorkPaid, workSummary, type WorkItem } from "./work.ts";
-import { biggestSpends, lastMonths, monthTrend } from "./report.ts";
+import { biggestSpends, dayOf, lastMonths, monthOf, monthTrend } from "./report.ts";
 
 const draft = { date: "2026-12-01", clientId: "c1", clientName: "Acme", title: "Logo", amount: "10,000", tdsRate: 10, dueDate: "" };
 
@@ -32,4 +32,19 @@ test("S51: the website report sums months like the app", () => {
   ];
   assert.deepEqual(monthTrend(entries, ["2026-12"]), [{ month: "2026-12", inPaise: 500, outPaise: 500 }]);
   assert.deepEqual(biggestSpends(entries, "2026-12").map((e) => e.note), ["fees", "rent"]);
+});
+
+test("an entry's day and month are the LOCAL ones: 1 a.m. on the 1st is the new month, not the old", () => {
+  const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).toISOString();
+  assert.equal(dayOf(at(2027, 1, 1, 0, 30)), "2027-01-01");
+  assert.equal(monthOf(at(2027, 1, 1, 0, 30)), "2027-01");
+  assert.equal(dayOf(at(2026, 12, 31, 23, 59)), "2026-12-31");
+  assert.equal(dayOf("not a time"), "");
+});
+
+test("no dashboard code takes a day or a month by slicing an entry's UTC text", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../../app/app/dashboard.tsx", import.meta.url), "utf8");
+  const bad = /new Date\(\)\.toISOString\(\)\.slice\(0, ?(7|10)\)|occurredAt\)?\.slice\(0, ?(7|10)\)/;
+  assert.deepEqual(source.split("\n").map((line, i) => (bad.test(line) ? i + 1 : 0)).filter(Boolean), []);
 });

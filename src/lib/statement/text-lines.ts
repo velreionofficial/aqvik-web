@@ -92,7 +92,10 @@ export function lineReport(lines: string[], extraction: LineExtraction): string 
   ].join("\n");
 }
 
-export function transactionsFromLines(lines: string[], today = new Date().toISOString().slice(0, 10)): LineExtraction {
+/** Today as a local day (the UTC text of "now" is yesterday before 5:30 a.m. in India). */
+const localToday = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+export function transactionsFromLines(lines: string[], today = localToday()): LineExtraction {
   const end = latestFullDate(lines) ?? today;
   const blocks: { date: string; lines: string[] }[] = [];
   let skipped = 0;
