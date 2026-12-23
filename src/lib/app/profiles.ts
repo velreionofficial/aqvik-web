@@ -5,10 +5,10 @@
  * both. Pure; tested in profiles.test.ts.
  */
 
-export type PackId = "kirana" | "transport" | "general" | "salaried" | "student" | "freelance" | "service" | "maker" | "dairy" | "contractor" | "medical" | "mobile" | "garment" | "dhaba" | "wholesale" | "hardware";
+export type PackId = "kirana" | "transport" | "general" | "salaried" | "student" | "freelance" | "service" | "maker" | "dairy" | "contractor" | "medical" | "mobile" | "garment" | "dhaba" | "wholesale" | "hardware" | "gym" | "coaching" | "rental" | "farmer" | "homemaker" | "pensioner" | "driver" | "hotel" | "events" | "jeweller" | "aadhat";
 export interface Profile { id: string; packId: PackId; name?: string; hidden?: boolean }
 
-const BUSINESS: readonly PackId[] = ["kirana", "transport", "general", "freelance", "service", "maker", "dairy", "contractor", "medical", "mobile", "garment", "dhaba", "wholesale", "hardware"];
+const BUSINESS: readonly PackId[] = ["kirana", "transport", "general", "freelance", "service", "maker", "dairy", "contractor", "medical", "mobile", "garment", "dhaba", "wholesale", "hardware", "gym", "coaching", "rental", "farmer", "driver", "hotel", "events", "jeweller", "aadhat"];
 const LEGACY = ["personal", "business"];
 export const SHOP_TAG = "book:shop";
 export const PROFILE_TAG_PREFIX = "prof:";
@@ -17,7 +17,7 @@ export const isBusiness = (p: Profile) => BUSINESS.includes(p.packId);
 export const isLegacy = (p: Profile) => LEGACY.includes(p.id);
 
 const TYPE_NAMES: Record<PackId, string> = {
-  kirana: "Shop", transport: "Transport", general: "Business", salaried: "Personal", student: "Student", freelance: "Freelance", service: "Service", maker: "Workshop", dairy: "Dairy", contractor: "Contractor", medical: "Medical store", mobile: "Mobile shop", garment: "Cloth shop", dhaba: "Dhaba / hotel", wholesale: "Wholesale", hardware: "Hardware",
+  kirana: "Shop", transport: "Transport", general: "Business", salaried: "Personal", student: "Student", freelance: "Freelance", service: "Service", maker: "Workshop", dairy: "Dairy", contractor: "Contractor", medical: "Medical store", mobile: "Mobile shop", garment: "Cloth shop", dhaba: "Dhaba / hotel", wholesale: "Wholesale", hardware: "Hardware", gym: "Gym / classes", coaching: "Coaching / school", rental: "Rent / PG", farmer: "Farming", homemaker: "Home", pensioner: "Pension", driver: "Auto / taxi / delivery", hotel: "Hotel / lodge", events: "Tent / catering / events", jeweller: "Jeweller", aadhat: "Commission agent",
 };
 export const profileName = (p: Profile) => p.name?.trim() || TYPE_NAMES[p.packId] || "Profile";
 

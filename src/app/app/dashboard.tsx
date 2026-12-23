@@ -16,10 +16,16 @@ import {
 } from "@/lib/app/profiles";
 import { biggestSpends, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
 import { tabsFor, calculatorsFor, type Tab } from "@/lib/app/tabs";
+import { spokenOverview } from "@/lib/app/spoken";
+import { ListenButton } from "./listen";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
 import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
 import { litres, monthFileName, monthRows, parseEntries, parseMembers } from "@/lib/app/dairy";
+import { feeRows, feesSummary, kindOfPack, parseFees, WORDS as FEE_WORDS } from "@/lib/app/fees";
+import { cropLine, cropMoney, parseCrops, perArea } from "@/lib/app/crops";
+import { parsePosition, position, stockValue, type Position } from "@/lib/app/position";
+import { bookingMoney, datesText as bookingDates, orderBookings, parseBookings, statusText as bookingStatus } from "@/lib/app/bookings";
 import { daysText, parseHazri, parseSites, siteMoney, withHazriIn, workerLines, type HazriMark } from "@/lib/app/sites";
 import {
   billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
@@ -27,7 +33,7 @@ import {
 } from "@/lib/app/work";
 
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
-type Account = { id: string; name: string; currentBalance: number; isActive?: boolean };
+type Account = { id: string; name: string; type?: string; currentBalance: number; isActive?: boolean };
 type Entry = { id: string; type: string; amount: number; accountId?: string; note?: string; occurredAt: string; tags?: string[] | string | null };
 type Party = { id: string; name: string; phone?: string; partyType?: string; netPaise?: number };
 
@@ -189,6 +195,8 @@ export function Dashboard() {
 
       {shown === "Overview" ? (
         <div className="grid gap-6">
+          {/* S83: the three figures below, said aloud for anyone who would rather hear than read them. */}
+          <ListenButton what={() => spokenOverview({ balancePaise: balance, monthInPaise: monthIn, monthOutPaise: monthOut })} />
           <div className="grid gap-3 sm:grid-cols-3">
             <Stat label="Balance" value={formatRupees(balance)} />
             <Stat label="In this month" value={formatRupees(monthIn)} />
@@ -298,9 +306,29 @@ export function Dashboard() {
         <Milk members={doc(folder, "dairy-members.json")?.body} month={localToday().slice(0, 7)} monthDoc={(m: string) => doc(folder, monthFileName(m))?.body} />
       ) : null}
 
+      {shown === "Bookings" ? <Bookings file={doc(folder, "bookings.json")?.body} entries={myEntries} /> : null}
+
+      {shown === "Crops" ? <Crops file={doc(folder, "crops.json")?.body} entries={myEntries} /> : null}
+
+      {shown === "Fees" ? (
+        <Fees packId={active.packId} file={doc(folder, "fees.json")?.body} month={localToday().slice(0, 7)}
+          pending={Object.fromEntries(myParties.map((p) => [p.id, p.netPaise ?? 0]))} />
+      ) : null}
+
       {shown === "Attendance" ? (
         <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
           staff={list<{ id: string; name: string; role?: string; salary?: string }>("staff.json")} onDone={load} />
+      ) : null}
+
+      {shown === "Report" && isBusiness(active) ? (
+        <Standing p={position({
+          accounts: myAccounts.map((a) => ({ type: a.type ?? "bank", balancePaise: Math.round(Number(a.currentBalance) || 0) })),
+          // Staff are khata parties too, but an advance to a driver is not a customer's udhaar: the app leaves them out, so this does.
+          customerBalances: myParties.filter((p) => !list<{ id?: string }>("staff.json").some((s) => s.id === p.id)).map((p) => p.netPaise ?? 0),
+          supplierDues: parties.filter((p) => p.partyType === "supplier" && (!multi || partyInProfile(p.id, partyMap, active, ids))).map((p) => -(p.netPaise ?? 0)),
+          stockPaise: stockValue(doc(folder, "products.json")?.body),
+          file: parsePosition(doc(folder, "position.json")?.body),
+        })} />
       ) : null}
 
       {shown === "Report" ? <Report profile={active} entries={myEntries} /> : null}
@@ -1099,6 +1127,149 @@ function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: u
       {rows.length === 0 ? <Card title="Milk"><p className="text-sm text-muted">No milk written for this month. The morning and evening round is kept in the AQVIK app; bills are made there and go to the khata.</p></Card> : null}
       {sold.length > 0 ? table("Customers", sold) : null}
       {bought.length > 0 ? table("Farmers", bought) : null}
+    </div>
+  );
+}
+
+/* ---- S89: bookings with what each has received, from the entries tagged with it. Bookings and payments are written in the app. ---- */
+function Bookings({ file, entries }: { file: unknown; entries: Entry[] }) {
+  const { bookings } = parseBookings(file);
+  const rows = orderBookings(bookings).map((b) => ({ b, m: bookingMoney(b, entries) }));
+  const live = rows.filter((r) => r.b.status !== "cancelled");
+  const due = live.reduce((s, r) => s + r.m.balancePaise, 0);
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Still to come" value={formatRupees(due)} />
+        <Stat label="Open bookings" value={String(rows.filter((r) => r.b.status === "booked" || r.b.status === "running").length)} />
+        <Stat label="Received on all bookings" value={formatRupees(live.reduce((s, r) => s + Math.max(0, r.m.receivedPaise), 0))} />
+      </div>
+      <Card title={`Bookings (${bookings.length})`}>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted">No booking yet. Write bookings in the AQVIK app with the date, the amount and the advance; the balance shows here.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Booking</th><th>Dates</th><th>Status</th><th className="text-right">Total</th><th className="text-right">Received</th><th className="text-right">Balance</th></tr></thead>
+              <tbody>
+                {rows.map(({ b, m }) => (
+                  <tr key={b.id} className="border-t border-hairline align-top">
+                    <td className="py-2">{b.name}<br /><span className="text-xs text-muted">{b.number} · {b.title}</span></td>
+                    <td>{bookingDates(b)}</td><td>{bookingStatus(b)}</td>
+                    <td className="text-right">{formatRupees(m.totalPaise)}</td><td className="text-right">{formatRupees(m.receivedPaise)}</td>
+                    <td className={`text-right ${m.balancePaise > 0 ? "text-amber-400" : "text-muted"}`}>{m.balancePaise > 0 ? formatRupees(m.balancePaise) : "paid"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ---- S88: where the business stands, by the app's rule. The owner's own lists (vehicle, machine, loans) are added in the app. ---- */
+function Standing({ p }: { p: Position }) {
+  const side = (title: string, rows: Position["have"], total: number) => (
+    <Card title={title}>
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing here yet.</p> : (
+        <table className="w-full text-sm"><tbody>
+          {rows.map((r, i) => <tr key={`${r.label}-${i}`} className="border-t border-hairline"><td className="py-2">{r.label}</td><td className="text-right">{formatRupees(r.paise)}</td></tr>)}
+          <tr className="border-t border-hairline font-semibold"><td className="py-2">Total</td><td className="text-right">{formatRupees(total)}</td></tr>
+        </tbody></table>
+      )}
+    </Card>
+  );
+  return (
+    <div className="mb-6 grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="I have" value={formatRupees(p.havePaise)} />
+        <Stat label="I owe" value={formatRupees(p.owePaise)} />
+        <Stat label="My own money in the business" value={`${p.ownPaise < 0 ? "-" : ""}${formatRupees(Math.abs(p.ownPaise))}`} />
+      </div>
+      <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">{side("I have", p.have, p.havePaise)}{side("I owe", p.owe, p.owePaise)}</div>
+      <p className="text-xs text-muted">Made from what is written in AQVIK: accounts, udhaar, supplier dues and stock, plus the vehicle, machine or loans you add in the app. It is not an audited balance sheet.</p>
+    </div>
+  );
+}
+
+/* ---- S86: a farmer's crops, with each crop's money from its tagged entries. Costs and sales are written in the app. ---- */
+function Crops({ file, entries }: { file: unknown; entries: Entry[] }) {
+  const crops = parseCrops(file);
+  const rows = crops.map((crop) => ({ crop, m: cropMoney(crop.id, entries) }));
+  const total = rows.reduce((s, r) => ({ sold: s.sold + r.m.soldPaise, cost: s.cost + r.m.costPaise, profit: s.profit + r.m.profitPaise }), { sold: 0, cost: 0, profit: 0 });
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Sold (all crops)" value={formatRupees(total.sold)} />
+        <Stat label="Cost (all crops)" value={formatRupees(total.cost)} />
+        <Stat label={total.profit < 0 ? "Loss so far" : "Profit"} value={formatRupees(Math.abs(total.profit))} />
+      </div>
+      <Card title={`Crops (${crops.length})`}>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted">No crop yet. Add crops in the AQVIK app and write each cost and mandi sale on them; every crop&apos;s profit shows here.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Crop</th><th className="text-right">Sold</th><th className="text-right">Cost</th><th className="text-right">Profit</th><th className="text-right">Per unit of land</th></tr></thead>
+              <tbody>
+                {rows.map(({ crop, m }) => {
+                  const each = perArea(m.profitPaise, crop.area);
+                  return (
+                    <tr key={crop.id} className="border-t border-hairline align-top">
+                      <td className="py-2">{crop.name}<br /><span className="text-xs text-muted">{cropLine(crop)}</span></td>
+                      <td className="text-right">{formatRupees(m.soldPaise)}{m.toComePaise > 0 ? <><br /><span className="text-xs text-amber-400">{formatRupees(m.toComePaise)} to come</span></> : null}</td>
+                      <td className="text-right">{formatRupees(m.costPaise)}{m.onUdhaarPaise > 0 ? <><br /><span className="text-xs text-amber-400">{formatRupees(m.onUdhaarPaise)} on udhaar</span></> : null}</td>
+                      <td className={`text-right ${m.soldPaise === 0 ? "text-muted" : m.profitPaise < 0 ? "text-red-400" : "text-emerald-400"}`}>{m.soldPaise === 0 ? "not sold yet" : `${m.profitPaise < 0 ? "-" : ""}${formatRupees(Math.abs(m.profitPaise))}`}</td>
+                      <td className="text-right">{m.soldPaise > 0 && each !== null ? `${each < 0 ? "-" : ""}${formatRupees(Math.abs(each))} / ${crop.areaUnit}` : "-"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ---- S85: monthly fees and rent, read from the app's fees file. Charging the month and "money received" are done in the app. ---- */
+function Fees({ packId, file, month, pending }: { packId: string; file: unknown; month: string; pending: Record<string, number> }) {
+  const words = FEE_WORDS[kindOfPack(packId)];
+  const { members, charges } = parseFees(file);
+  const rows = feeRows(members, charges, pending, month);
+  const s = feesSummary(members, charges, rows, month);
+  const stateText = (state: string, paise: number) =>
+    state === "due" ? <span className="text-amber-400">{formatRupees(paise)} to come</span> : state === "clear" ? "Paid up" : state === "stopped" ? "Stopped" : "This month not charged yet";
+  return (
+    <div className="grid gap-6 [&>*]:min-w-0">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Still to come" value={`${formatRupees(s.duePaise)} · ${s.dueCount} ${s.dueCount === 1 ? "person" : "people"}`} />
+        <Stat label={`A full month (${s.members} active)`} value={formatRupees(s.monthlyPaise)} />
+        <Stat label="Charged this month" value={s.toChargeCount > 0 ? `${formatRupees(s.chargedPaise)} · ${s.toChargeCount} not yet` : formatRupees(s.chargedPaise)} />
+      </div>
+      <Card title={`${words.people} (${members.length})`}>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted">No one is added yet. Add people and what they pay each month in the AQVIK app; the month is charged there with one button and shows here.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{words.label}</th><th className="text-right">{words.fee} / month</th><th className="text-right">Status</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.member.partyId} className="border-t border-hairline">
+                    <td className="py-2">{r.member.name}</td><td>{r.member.label || "-"}</td>
+                    <td className="text-right">{formatRupees(r.member.feePaise)}</td><td className="text-right">{stateText(r.state, r.pendingPaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <p className="text-sm text-muted">What a person owes here is their udhaar balance, the same figure as the Customers tab. Charge the month and mark money received in the app.</p>
     </div>
   );
 }

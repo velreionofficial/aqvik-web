@@ -6,17 +6,25 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 export function tabsFor(packId: PackId): Tab[] {
-  if (packId === "salaried" || packId === "student") return ["Overview", "Entries", "Customers", "Report", "Calculators"];
+  if (packId === "salaried" || packId === "student" || packId === "homemaker" || packId === "pensioner") return ["Overview", "Entries", "Customers", "Report", "Calculators"];
   if (packId === "freelance") return ["Overview", "Client work", "Entries", "Customers", "Report", "Calculators", "Business"];
   // S61: service and workshop businesses work in job cards; shops and workshops see their purchases; every business marks staff attendance.
   if (packId === "service") return ["Overview", "Job cards", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "maker") return ["Overview", "Job cards", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   // S75: a dairy keeps its milk register.
   if (packId === "dairy") return ["Overview", "Milk", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  // S85: a gym, a coaching class or a landlord collects the same money every month.
+  if (packId === "gym" || packId === "coaching" || packId === "rental") return ["Overview", "Fees", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  // S89: a hotel or a tent house lives by its bookings.
+  if (packId === "hotel" || packId === "events") return ["Overview", "Bookings", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  // S87: a driver's money is his entries, his vehicle and the month's report.
+  if (packId === "driver") return ["Overview", "Entries", "Customers", "Vehicles", "Report", "Calculators"];
+  // S86: a farmer sees each crop's cost, sale and profit.
+  if (packId === "farmer") return ["Overview", "Crops", "Entries", "Customers", "Report", "Calculators"];
   // S76/S79: a contractor's sites (money and hazri), material and labour.
   if (packId === "contractor") return ["Overview", "Sites", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   // S77: counter shops keep bills, purchases and staff; a mobile shop also repairs on job cards.
@@ -30,6 +38,8 @@ export function tabsFor(packId: PackId): Tab[] {
 export function calculatorsFor(packId: PackId): Array<{ slug: string; label: string }> {
   const t = (slug: string, label: string) => ({ slug, label });
   if (packId === "salaried") return [t("income-tax-calculator", "Income tax (new vs old)"), t("hra-calculator", "HRA exemption"), t("sip-calculator", "SIP"), t("emi-calculator", "EMI"), t("loan-prepayment-calculator", "Loan prepayment"), t("rent-receipt", "Rent receipt"), t("gratuity-calculator", "Gratuity"), t("ppf-calculator", "PPF")];
+  if (packId === "homemaker") return [t("goal-planner", "Goal planner"), t("sip-calculator", "SIP"), t("rd-calculator", "Recurring deposit"), t("emi-calculator", "EMI"), t("byaj-calculator", "Byaj (interest)")];
+  if (packId === "pensioner") return [t("income-tax-calculator", "Income tax (new vs old)"), t("fd-calculator", "Fixed deposit"), t("byaj-calculator", "Byaj (interest)"), t("swp-calculator", "SWP (monthly income)"), t("emi-calculator", "EMI")];
   if (packId === "student") return [t("goal-planner", "Goal planner"), t("sip-calculator", "SIP"), t("emi-calculator", "EMI (education loan)"), t("byaj-calculator", "Byaj (interest)"), t("rd-calculator", "Recurring deposit")];
   if (packId === "freelance") return [t("income-tax-calculator", "Income tax (new vs old)"), t("gst-invoice-generator", "GST invoice"), t("quotation-maker", "Quotation"), t("gst-calculator", "GST"), t("sip-calculator", "SIP"), t("goal-planner", "Goal planner")];
   return [t("gst-invoice-generator", "GST invoice"), t("bill-maker", "Bill"), t("gst-calculator", "GST"), t("byaj-calculator", "Byaj (interest)"), t("emi-calculator", "EMI"), t("income-tax-calculator", "Income tax")];
