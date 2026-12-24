@@ -50,6 +50,11 @@ const routes = [
   { path: "/tools/home-loan-eligibility-calculator", priority: 0.8, changeFrequency: "monthly" },
   { path: "/tools/gratuity-calculator", priority: 0.8, changeFrequency: "monthly" },
   { path: "/tools/hra-calculator", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/tools/salary-calculator", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/tools/epf-calculator", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/tools/nps-calculator", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/tools/apy-calculator", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/tools/profit-margin-calculator", priority: 0.8, changeFrequency: "monthly" },
   { path: "/ipo", priority: 0.8, changeFrequency: "daily" },
   { path: "/books", priority: 0.7, changeFrequency: "weekly" },
 ] as const;

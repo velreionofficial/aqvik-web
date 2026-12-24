@@ -11,6 +11,7 @@ import { statementTool } from "@/content/statement-analyzer";
 import { gstRatesTool, incomeTaxTool } from "@/content/tax";
 import { creditCardTool, emiTool, fdTool, gstCalcTool, prepaymentTool, rdTool, sipTool, swpTool } from "@/content/tools";
 import { cagrTool, loanEligibilityTool, lumpsumTool, ppfTool, ssyTool, stockAverageTool } from "@/content/tools3";
+import { apyTool, epfTool, marginTool, npsTool, salaryTool } from "@/content/tools4";
 
 /**
  * Every free tool, in the groups shown on /tools. The same list decides the
@@ -88,10 +89,10 @@ export const toolGroups: readonly ToolGroup[] = [
     id: "savings",
     slug: "savings-and-investing",
     title: "Savings & investing",
-    description: "Plan a goal, see how investing, deposits, PPF and Sukanya Samriddhi grow, what inflation does, and read a company's accounts.",
-    metaTitle: "Savings & Investment Calculators — SIP, Lumpsum, PPF, SSY, FD, CAGR | AQVIK",
+    description: "Plan a goal, see how investing, deposits, PPF, Sukanya Samriddhi, NPS and Atal Pension Yojana work out, what inflation does, and read a company's accounts.",
+    metaTitle: "Savings & Investment Calculators — SIP, PPF, NPS, APY, FD, CAGR | AQVIK",
     metaDescription:
-      "Free goal planner, SIP, lumpsum, SWP, CAGR, FD, RD, PPF, Sukanya Samriddhi, inflation, stock average and IPO calculators and a financial ratio analyzer. Everything runs in your browser.",
+      "Free goal planner, SIP, lumpsum, SWP, CAGR, FD, RD, PPF, Sukanya Samriddhi, NPS, Atal Pension Yojana, inflation, stock average and IPO calculators and a financial ratio analyzer. Everything runs in your browser.",
     tools: [
       entry(goalTool, "Open planner", "goal plan target sip needed child education wedding house retirement lakshya", "sip-calculator"),
       entry(sipTool, "Open calculator", "mutual fund investment returns step-up monthly", "lumpsum-calculator"),
@@ -102,6 +103,8 @@ export const toolGroups: readonly ToolGroup[] = [
       entry(rdTool, "Open calculator", "recurring deposit bank monthly saving interest", "fd-calculator"),
       entry(ppfTool, "Open calculator", "ppf public provident fund post office 7.1 15 years maturity tax free bachat", "ssy-calculator"),
       entry(ssyTool, "Open calculator", "ssy sukanya samriddhi yojana beti girl child post office 8.2 21 years maturity bachat", "ppf-calculator"),
+      entry(npsTool, "Open calculator", "nps national pension system scheme retirement pension annuity lump sum 80% 60% tier 1 budhapa penshan", "epf-calculator"),
+      entry(apyTool, "Open calculator", "apy atal pension yojana chart 5000 pension 60 saal penshan contribution age 18 40 bank post office sarkari yojana", "nps-calculator"),
       entry(inflationTool, "Open calculator", "inflation mehngai price rise future cost real return purchasing power value of money"),
       entry(stockAverageTool, "Open calculator", "stock average share price averaging average down buy price shares demat", "cagr-calculator"),
       entry(ipoCalculatorTool, "Open calculator", "ipo lot size price band minimum investment retail limit 2 lakh hni sni bni upi 5 lakh listing tax stcg share allotment"),
@@ -113,11 +116,13 @@ export const toolGroups: readonly ToolGroup[] = [
     id: "tax",
     slug: "income-tax-and-gst",
     title: "Tax & salary",
-    description: "Your income tax under both regimes, the tax-free part of HRA, gratuity, and how GST rates changed in 2025.",
-    metaTitle: "Income Tax, HRA & Gratuity Calculators, GST Rate Changes | AQVIK",
+    description: "Your in-hand pay from your CTC, your PF balance, income tax under both regimes, the tax-free part of HRA, gratuity, and how GST rates changed in 2025.",
+    metaTitle: "Salary, EPF, Income Tax, HRA & Gratuity Calculators | AQVIK",
     metaDescription:
-      "Free old vs new regime income tax calculator and HRA exemption calculator for tax year 2026-27, a gratuity calculator, and a searchable list of GST rates before and after 22 September 2025.",
+      "Free in-hand salary, EPF, old vs new regime income tax and HRA exemption calculators for tax year 2026-27, a gratuity calculator, and a searchable list of GST rates before and after 22 September 2025.",
     tools: [
+      entry(salaryTool, "Open calculator", "salary in hand take home ctc to inhand monthly payslip tankhwah pagar haath mein kitna pf professional tax deduction naukri offer letter", "income-tax-calculator"),
+      entry(epfTool, "Open calculator", "epf pf provident fund eps pension 8.25 wage ceiling 25000 15000 vpf balance retirement passbook uan pf kitna milega", "salary-calculator"),
       entry(incomeTaxTool, "Open calculator", "income tax old regime new regime 2026-27 salary slab 80c rebate 87a standard deduction itr kar tax kitna", "hra-calculator"),
       entry(hraTool, "Open calculator", "hra house rent allowance exemption rent kiraya metro 50% 40% bengaluru hyderabad pune ahmedabad old regime salary", "rent-receipt"),
       entry(gratuityTool, "Open calculator", "gratuity 15/26 retirement resignation 5 years service basic da fixed term labour code naukri chhodne par"),
@@ -129,13 +134,14 @@ export const toolGroups: readonly ToolGroup[] = [
     id: "business",
     slug: "business-and-gst",
     title: "Business & GST",
-    description: "Tax invoices, GST sums and the other documents a GST-registered business issues.",
+    description: "Tax invoices, GST sums, profit margins and the other documents a GST-registered business issues.",
     metaTitle: "GST Tools for Business — Invoice, Bill of Supply, Challan, Notes | AQVIK",
     metaDescription:
-      "Free GST tools: tax invoice generator, GST calculator, Bill of Supply, credit and debit notes, and delivery challan. PDFs made in your browser.",
+      "Free GST tools: tax invoice generator, GST calculator, profit margin calculator, Bill of Supply, credit and debit notes, and delivery challan. PDFs made in your browser.",
     tools: [
       entry(gstInvoiceTool, "Open maker", "invoice bill tax invoice gst pdf excel business dukan"),
       entry(gstCalcTool, "Open calculator", "tax add remove inclusive exclusive cgst sgst igst"),
+      entry(marginTool, "Open calculator", "profit margin markup selling price cost munafa nafa daam kitne mein beche dukan shop trader wholesale retail discount loss", "gst-calculator"),
       entry(billOfSupplyTool, "Open maker", "bill of supply composition dealer exempt gst bos bill"),
       entry(noteTool, "Open maker", "credit note debit note sales return discount gst correction wapsi"),
       entry(deliveryChallanTool, "Open maker", "delivery challan job work dc goods transport maal bhejna chalan"),

@@ -15,9 +15,9 @@ export const toolCta = {
 } as const;
 
 export const toolsIndex = {
-  title: "Free Financial Tools — EMI, SIP, PPF, HRA, GST & More | AQVIK",
+  title: "Free Financial Tools — EMI, SIP, Salary, EPF, GST & More | AQVIK",
   description:
-    "Free EMI, home loan eligibility, SIP, lumpsum, CAGR, FD, RD, PPF, Sukanya Samriddhi, income tax, HRA, gratuity and GST calculators, plus GST invoice, bill, quotation and rent receipt makers. Nothing you enter is sent or stored.",
+    "Free in-hand salary, EPF, NPS, EMI, home loan eligibility, SIP, FD, PPF, Sukanya Samriddhi, income tax, HRA, gratuity, profit margin and GST calculators, plus GST invoice, bill, quotation and rent receipt makers. Nothing you enter is sent or stored.",
   h1: "Free financial tools.",
   intro:
     "Calculators for loans, savings, income tax, salary and GST, and makers for invoices, bills and receipts. Pick a group to see its tools. Everything runs in your browser - nothing you enter is sent or stored.",

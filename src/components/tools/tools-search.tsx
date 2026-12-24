@@ -40,7 +40,7 @@ export function ToolsSearch({ sections }: { sections: readonly ToolSection[] }) 
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Try EMI, GST, bill, FD, byaj…"
+          placeholder="Try EMI, salary, PF, GST, bill…"
           autoComplete="off"
           aria-describedby="tools-search-count"
           className="w-full rounded-full border border-white/10 bg-background/60 py-3 pl-11 pr-11 text-[0.9375rem] text-foreground placeholder:text-muted-dim focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary [&::-webkit-search-cancel-button]:hidden"
