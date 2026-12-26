@@ -42,3 +42,16 @@ test("milk register: month file name and litres", () => {
   assert.equal(litres(1500), "1.5");
   assert.equal(litres(3000), "3");
 });
+
+test("S102: cow and buffalo litres are shown apart only when both were taken", () => {
+  const mixed = parseEntries([
+    { id: "1", partyId: "c1", date: "2026-12-12", shift: "morning", ml: 1000, amountPaise: 6000, milk: "cow" },
+    { id: "2", partyId: "c1", date: "2026-12-12", shift: "morning", ml: 500, amountPaise: 4000, milk: "buffalo", second: true },
+    { id: "3", partyId: "f1", date: "2026-12-12", shift: "morning", ml: 700, amountPaise: 4000, milk: "camel" },
+  ]);
+  const rows = monthRows(members.members, [], mixed);
+  assert.deepEqual(rows[0]!.split, { cow: 1000, buffalo: 500 });
+  assert.equal(rows[0]!.ml, 1500);
+  assert.equal(rows[0]!.days, 1);
+  assert.equal(rows[1]!.split, undefined);
+});

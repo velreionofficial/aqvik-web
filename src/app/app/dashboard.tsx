@@ -1143,7 +1143,7 @@ function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: u
           <tbody>
             {list.map((r) => (
               <tr key={r.member.partyId} className="border-t border-hairline">
-                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}</td><td className="text-right">{r.days}</td>
+                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}{r.split ? <span className="block text-xs text-muted">{`Cow ${litres(r.split.cow)} L · Buffalo ${litres(r.split.buffalo)} L`}</span> : null}</td><td className="text-right">{r.days}</td>
                 <td className="text-right">{litres(r.ml)}</td><td className="text-right">{formatRupees(r.amountPaise)}</td>
                 <td className="text-right">{formatRupees(r.openPaise)}</td><td>{r.lastBillTo || "-"}</td>
               </tr>

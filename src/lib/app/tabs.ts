@@ -33,6 +33,8 @@ export function tabsFor(packId: PackId): Tab[] {
   // S77: counter shops keep bills, purchases and staff; a mobile shop also repairs on job cards.
   if (packId === "mobile") return ["Overview", "Job cards", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "medical" || packId === "garment" || packId === "dhaba" || packId === "wholesale" || packId === "hardware") return ["Overview", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+  // S102: a cart or stall: no bills, vehicles or stock pages to walk past.
+  if (packId === "thela") return ["Overview", "Entries", "Customers", "Report", "Calculators", "Business"];
   if (packId === "transport") return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Attendance", "Report", "Calculators", "Business"];
   return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"];
 }

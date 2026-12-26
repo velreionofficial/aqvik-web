@@ -9,7 +9,9 @@ export interface DairyMember {
   partyId: string; name: string; phone: string; direction: "sell" | "buy";
   morningMl: number; eveningMl: number; pricing: "litre" | "fat"; ratePaise: number; fatRatePaise: number; active: boolean;
 }
-export interface DairyEntry { id: string; partyId: string; date: string; shift: "morning" | "evening"; ml: number; fatX10: number; amountPaise: number }
+/** S102: a person can take cow and buffalo milk, each at its own rate. */
+export type MilkKind = "cow" | "buffalo";
+export interface DairyEntry { id: string; milk?: MilkKind; partyId: string; date: string; shift: "morning" | "evening"; ml: number; fatX10: number; amountPaise: number }
 export interface DairyBill { id: string; partyId: string; from: string; to: string; ml: number; amountPaise: number }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -33,12 +35,13 @@ export function parseMembers(raw: unknown): { members: DairyMember[]; bills: Dai
 export function parseEntries(raw: unknown): DairyEntry[] {
   return (Array.isArray(raw) ? raw : [])
     .filter((e): e is Record<string, unknown> => Boolean(e) && typeof (e as { partyId?: unknown }).partyId === "string" && typeof (e as { date?: unknown }).date === "string")
-    .map((e) => ({ id: str(e.id), partyId: str(e.partyId), date: str(e.date), shift: e.shift === "evening" ? "evening" as const : "morning" as const, ml: num(e.ml), fatX10: num(e.fatX10), amountPaise: num(e.amountPaise) }));
+    .map((e) => ({ id: str(e.id), partyId: str(e.partyId), date: str(e.date), shift: e.shift === "evening" ? "evening" as const : "morning" as const, ml: num(e.ml), fatX10: num(e.fatX10), amountPaise: num(e.amountPaise),
+      ...(e.milk === "cow" || e.milk === "buffalo" ? { milk: e.milk } : {}) }));
 }
 
 export const monthFileName = (month: string) => `dairy-${month}.json`;
 
-export interface MemberMonth { member: DairyMember; ml: number; amountPaise: number; days: number; openPaise: number; lastBillTo: string }
+export interface MemberMonth { member: DairyMember; ml: number; amountPaise: number; days: number; openPaise: number; lastBillTo: string; /** Litres of each milk, only when both were taken. */ split?: Record<MilkKind, number> }
 
 /** Each member's month, and what of it is after their last bill. Sellers first, then by name. */
 export function monthRows(members: readonly DairyMember[], bills: readonly DairyBill[], entries: readonly DairyEntry[]): MemberMonth[] {
@@ -46,8 +49,10 @@ export function monthRows(members: readonly DairyMember[], bills: readonly Dairy
     .map((member) => {
       const mine = entries.filter((e) => e.partyId === member.partyId);
       const lastBillTo = bills.filter((b) => b.partyId === member.partyId).reduce((max, b) => (b.to > max ? b.to : max), "");
+      const of = (milk: MilkKind) => mine.filter((e) => e.milk === milk).reduce((s, e) => s + e.ml, 0);
+      const split = { cow: of("cow"), buffalo: of("buffalo") };
       return {
-        member,
+        member, ...(split.cow > 0 && split.buffalo > 0 ? { split } : {}),
         ml: mine.reduce((s, e) => s + e.ml, 0),
         amountPaise: mine.reduce((s, e) => s + e.amountPaise, 0),
         days: new Set(mine.map((e) => e.date)).size,

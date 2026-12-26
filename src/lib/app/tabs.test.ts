@@ -39,6 +39,7 @@ test("S51: each kind of profile gets its own tabs", () => {
   assert.equal(calculatorsFor("pensioner")[0]?.slug, "income-tax-calculator");
   assert.equal(calculatorsFor("homemaker").some((c) => c.slug === "gst-invoice-generator"), false);
   assert.equal(tabsFor("farmer").includes("Bills"), false);
+  assert.deepEqual(tabsFor("thela"), ["Overview", "Entries", "Customers", "Report", "Calculators", "Business"]);
   for (const p of ["salaried", "student", "freelance", "transport", "kirana", "general", "service", "maker"] as const) {
     assert.ok(calculatorsFor(p).length >= 5);
     assert.ok(calculatorsFor(p).every((c) => /^[a-z0-9-]+$/.test(c.slug)));
