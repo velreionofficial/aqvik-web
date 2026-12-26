@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { billHtml, billTotalPaise, type Business } from "@/lib/app/billPrint";
 import { buildBill, buildTrip, lineFromTrip, linePaise, pushBody, tripProblem, tripsToBill, type BillLineInput, type PlannedEntry, type TripInput, type TripRecord } from "@/lib/app/business";
 import {
-  accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, partyInProfile,
+  accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, netInProfile, partyInProfile, partyUse,
   profileName, rupeesToPaise, tagsFor, type Profile,
 } from "@/lib/app/profiles";
 import { biggestSpends, dayOf, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
@@ -28,7 +28,7 @@ import { gstr3b, inputTax, outputTax, type HeadPayment, type Heads } from "@/lib
 import { hasRegister, monthFiles, registerDocs, shortUpTo } from "@/lib/app/salesRegister";
 import { checkGstin } from "@/lib/gst/gstin";
 import { stateLabel } from "@/lib/gst/states";
-import { litres, monthFileName, monthRows, parseEntries, parseMembers } from "@/lib/app/dairy";
+import { monthFileName, monthRows, parseEntries, parseMembers, quantity } from "@/lib/app/dairy";
 import { feeRows, feesSummary, kindOfPack, parseFees, WORDS as FEE_WORDS } from "@/lib/app/fees";
 import { cropLine, cropMoney, parseCrops, perArea } from "@/lib/app/crops";
 import { parsePosition, position, stockValue, type Position } from "@/lib/app/position";
@@ -43,7 +43,7 @@ import {
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
 type Account = { id: string; name: string; type?: string; currentBalance: number; isActive?: boolean };
 type Entry = { id: string; type: string; amount: number; accountId?: string; note?: string; occurredAt: string; tags?: string[] | string | null };
-type Party = { id: string; name: string; phone?: string; partyType?: string; netPaise?: number };
+type Party = { id: string; name: string; phone?: string; partyType?: string; netPaise?: number; books?: Record<string, number> };
 
 class SignedOut extends Error {}
 
@@ -157,7 +157,9 @@ export function Dashboard() {
 
   const myAccounts = accounts.filter((a) => a.isActive !== false && (!multi || accountInProfile(a.id, accountMap, active, ids)));
   const myEntries = entries.filter((e) => !multi || inProfile(e.tags ?? null, active));
-  const myParties = parties.filter((p) => p.partyType !== "supplier" && (!multi || partyInProfile(p.id, partyMap, active, ids)));
+  // S105: with more than one profile, each shows its own people and only what is open with them there.
+  const partiesHere = !multi ? parties : parties.filter((p) => partyInProfile(p.id, partyMap, active, ids, partyUse(p, entries, active))).map((p) => ({ ...p, netPaise: netInProfile(p, active) }));
+  const myParties = partiesHere.filter((p) => p.partyType !== "supplier");
   // The month the user is living in, and each entry's own local month: an entry made at 1 a.m. on the 1st is this month's.
   const thisMonth = localToday().slice(0, 7);
   const monthIn = myEntries.filter((e) => e.type === "income" && monthOf(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
@@ -229,7 +231,7 @@ export function Dashboard() {
               </tbody></table>
             )}
           </Card>
-          <AddEntry profile={active} accounts={myAccounts} onDone={load} />
+          <AddEntry key={active.id} profile={active} accounts={myAccounts} onDone={load} />
         </div>
       ) : null}
 
@@ -262,7 +264,7 @@ export function Dashboard() {
               ))}
             </tbody></table>
           </Card>
-          <AddCustomer profile={active} partyMap={partyMap} mapRev={doc("_user", "party-profiles.json")?.rev ?? 0} onDone={load} />
+          <AddCustomer known={parties.map((p) => p.id)} profile={active} partyMap={partyMap} mapRev={doc("_user", "party-profiles.json")?.rev ?? 0} onDone={load} />
         </div>
       ) : null}
 
@@ -353,7 +355,7 @@ export function Dashboard() {
           accounts: myAccounts.map((a) => ({ type: a.type ?? "bank", balancePaise: Math.round(Number(a.currentBalance) || 0) })),
           // Staff are khata parties too, but an advance to a driver is not a customer's udhaar: the app leaves them out, so this does.
           customerBalances: myParties.filter((p) => !staff.some((s) => s.id === p.id)).map((p) => p.netPaise ?? 0),
-          supplierDues: parties.filter((p) => p.partyType === "supplier" && (!multi || partyInProfile(p.id, partyMap, active, ids))).map((p) => -(p.netPaise ?? 0)),
+          supplierDues: partiesHere.filter((p) => p.partyType === "supplier").map((p) => -(p.netPaise ?? 0)),
           stockPaise: stockValue(doc(folder, "products.json")?.body),
           file: parsePosition(doc(folder, "position.json")?.body),
         })} />
@@ -413,6 +415,8 @@ const input = "min-w-0 max-w-full rounded-xl border border-hairline bg-surface p
 
 function AddEntry({ profile, accounts, onDone }: { profile: Profile; accounts: Account[]; onDone: () => void }) {
   const [type, setType] = useState<"income" | "expense">("expense");
+  // S106: an owner can write home money from the business; it carries no business tag, as in the app.
+  const [home, setHome] = useState(false);
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState("");
   const [note, setNote] = useState("");
@@ -427,15 +431,23 @@ function AddEntry({ profile, accounts, onDone }: { profile: Profile; accounts: A
     try {
       const res = await api("financial-events", { method: "POST", body: {
         type, amount: paise, accountId, note: note.trim() || undefined,
-        occurredAt: new Date(`${date}T12:00:00`).toISOString(), tags: tagsFor(profile),
+        occurredAt: new Date(`${date}T12:00:00`).toISOString(), tags: home ? undefined : tagsFor(profile),
       } });
-      if (res.status < 300) { setAmount(""); setNote(""); setMsg("Saved. It reaches the phone on its next sync."); onDone(); }
+      if (res.status < 300) { setHome(false); setAmount(""); setNote(""); setMsg("Saved. It reaches the phone on its next sync."); onDone(); }
       else setMsg("Could not save.");
     } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
     finally { setBusy(false); }
   }
   return (
-    <Card title={`Add an entry to ${profileName(profile)}`}>
+    <Card title={`Add an entry to ${home ? "Personal" : profileName(profile)}`}>
+      {isBusiness(profile) ? (
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Whose money is this?">
+          {([[false, profileName(profile)], [true, "Personal"]] as const).map(([value, label]) => (
+            <button key={label} type="button" aria-pressed={home === value} onClick={() => setHome(value)} className={`rounded-xl border px-4 py-2 text-sm ${home === value ? "border-primary bg-primary text-black" : "border-hairline text-muted"}`}>{label}</button>
+          ))}
+          {home ? <p className="w-full text-xs text-muted">Goes into Personal. It will not change the business&apos;s profit.</p> : null}
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <select value={type} onChange={(e) => setType(e.target.value as "income" | "expense")} className={input}><option value="expense">Money out (expense)</option><option value="income">Money in (income)</option></select>
         <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹)" inputMode="decimal" className={input} />
@@ -451,7 +463,7 @@ function AddEntry({ profile, accounts, onDone }: { profile: Profile; accounts: A
   );
 }
 
-function AddCustomer({ profile, partyMap, mapRev, onDone }: { profile: Profile; partyMap: Record<string, string>; mapRev: number; onDone: () => void }) {
+function AddCustomer({ profile, partyMap, mapRev, known, onDone }: { known: readonly string[]; profile: Profile; partyMap: Record<string, string>; mapRev: number; onDone: () => void }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -460,8 +472,8 @@ function AddCustomer({ profile, partyMap, mapRev, onDone }: { profile: Profile; 
     try {
       const res = await api<Party>("merchant-khata/parties", { method: "POST", body: { name: name.trim().slice(0, 80), partyType: "customer", phone: phone.trim() || undefined } });
       if (res.status >= 300) { setMsg("Could not add."); return; }
-      // A customer made in a second business belongs to it, exactly as in the app.
-      if (isBusiness(profile) && !isLegacy(profile)) {
+      // A new customer belongs to the profile it was added in, exactly as in the app; a name already known keeps its place.
+      if ((isBusiness(profile) && !isLegacy(profile)) || (!known.includes(res.data.id) && !partyMap[res.data.id])) {
         await saveDoc("_user", "party-profiles.json", { ...partyMap, [res.data.id]: profile.id }, mapRev, partyMap);
       }
       setName(""); setPhone(""); setMsg("Added."); onDone();
@@ -1134,17 +1146,18 @@ function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: u
   const rows = monthRows(members, bills, parseEntries(monthDoc(month)));
   const sold = rows.filter((r) => r.member.direction === "sell");
   const bought = rows.filter((r) => r.member.direction === "buy");
-  const sum = (list: typeof rows, key: "ml" | "amountPaise" | "openPaise") => list.reduce((s, r) => s + r[key], 0);
+  const milk = (list: typeof rows) => quantity({ ml: sum(list, "ml"), grams: sum(list, "grams") });
+  const sum = (list: typeof rows, key: "ml" | "grams" | "amountPaise" | "openPaise") => list.reduce((s, r) => s + r[key], 0);
   const table = (title: string, list: typeof rows) => (
     <Card title={title}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th className="text-right">Days</th><th className="text-right">Litres</th><th className="text-right">Amount</th><th className="text-right">Not billed</th><th>Last bill up to</th></tr></thead>
+          <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th className="text-right">Days</th><th className="text-right">Milk</th><th className="text-right">Amount</th><th className="text-right">Not billed</th><th>Last bill up to</th></tr></thead>
           <tbody>
             {list.map((r) => (
               <tr key={r.member.partyId} className="border-t border-hairline">
-                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}{r.split ? <span className="block text-xs text-muted">{`Cow ${litres(r.split.cow)} L · Buffalo ${litres(r.split.buffalo)} L`}</span> : null}</td><td className="text-right">{r.days}</td>
-                <td className="text-right">{litres(r.ml)}</td><td className="text-right">{formatRupees(r.amountPaise)}</td>
+                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}{r.split ? <span className="block text-xs text-muted">{`Cow ${r.split.cow} · Buffalo ${r.split.buffalo}`}</span> : null}</td><td className="text-right">{r.days}</td>
+                <td className="text-right">{quantity(r)}</td><td className="text-right">{formatRupees(r.amountPaise)}</td>
                 <td className="text-right">{formatRupees(r.openPaise)}</td><td>{r.lastBillTo || "-"}</td>
               </tr>
             ))}
@@ -1157,9 +1170,9 @@ function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: u
     <div className="grid gap-6 [&>*]:min-w-0">
       <label className="grid max-w-xs gap-1 text-xs text-muted">Month<input type="month" value={month} max={thisMonth} onChange={(e) => setMonth(e.target.value || thisMonth)} className={input} /></label>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Milk sold" value={`${litres(sum(sold, "ml"))} L`} />
+        <Stat label="Milk sold" value={milk(sold)} />
         <Stat label="Sales this month" value={formatRupees(sum(sold, "amountPaise"))} />
-        <Stat label="Milk bought" value={`${litres(sum(bought, "ml"))} L · ${formatRupees(sum(bought, "amountPaise"))}`} />
+        <Stat label="Milk bought" value={`${milk(bought)} · ${formatRupees(sum(bought, "amountPaise"))}`} />
       </div>
       {rows.length === 0 ? <Card title="Milk"><p className="text-sm text-muted">No milk written for this month. The morning and evening round is kept in the AQVIK app; bills are made there and go to the khata.</p></Card> : null}
       {sold.length > 0 ? table("Customers", sold) : null}

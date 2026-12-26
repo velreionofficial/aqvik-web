@@ -62,10 +62,30 @@ export function accountInProfile(accountId: string, map: Record<string, string>,
   return !owner || owner === p.id || !ids.includes(owner);
 }
 
-export function partyInProfile(partyId: string, map: Record<string, string>, p: Profile, ids: readonly string[]): boolean {
+/** S105: where the server's per-book figures keep this profile's: "home", "shop", or a further business's id. */
+export const bookKey = (p: Profile): string => (!isBusiness(p) ? "home" : isLegacy(p) ? "shop" : p.id);
+
+/**
+ * S105: a party's own figure in this profile. The server's total is over every profile, so what was lent at
+ * home showed in the business too. An older server sends no books: its total stands.
+ */
+export const netInProfile = (party: { netPaise?: number; books?: Record<string, number> }, p: Profile): number =>
+  party.books ? party.books[bookKey(p)] ?? 0 : party.netPaise ?? 0;
+
+/** Written for in this profile, and written for anywhere: khata entries by the server's books, other entries by their customer tag. */
+export function partyUse(party: { id: string; books?: Record<string, number> }, entries: ReadonlyArray<{ tags?: unknown }>, p: Profile): { here: boolean; any: boolean } {
+  const tagged = entries.filter((e) => tagList(e.tags).includes(`cust:${party.id}`));
+  return {
+    here: (party.books !== undefined && bookKey(p) in party.books) || tagged.some((e) => inProfile(e.tags, p)),
+    any: Object.keys(party.books ?? {}).length > 0 || tagged.length > 0,
+  };
+}
+
+export function partyInProfile(partyId: string, map: Record<string, string>, p: Profile, ids: readonly string[], use?: { here: boolean; any: boolean }): boolean {
+  if (use?.here) return true;
   const owner = map[partyId];
   if (owner && ids.includes(owner)) return owner === p.id;
-  return isLegacy(p);
+  return isLegacy(p) && !use?.any;
 }
 
 type Rec = Record<string, unknown>;

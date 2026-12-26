@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { accountInProfile, inProfile, merge3, mergeDocs, parseProfiles, partyInProfile, rupeesToPaise, tagsFor, type Profile } from "./profiles.ts";
+import { accountInProfile, inProfile, merge3, mergeDocs, netInProfile, parseProfiles, partyInProfile, partyUse, rupeesToPaise, tagsFor, type Profile } from "./profiles.ts";
 
 const personal: Profile = { id: "personal", packId: "salaried" };
 const shop: Profile = { id: "business", packId: "kirana" };
@@ -82,4 +82,24 @@ test("S97 merge3: only what this page changed is laid over the phone's newer cop
   assert.deepEqual(merge3({ marks: { s1: { d1: "P" } } }, { marks: { s1: { d1: "P" }, s2: { d1: "A" } } }, { marks: { s1: { d1: "P", d2: "P" } } }), { marks: { s1: { d1: "P", d2: "P" }, s2: { d1: "A" } } });
   // With no starting copy it is the old merge, which drops nothing.
   assert.deepEqual(merge3(undefined, [{ id: "a" }], [{ id: "b" }]), [{ id: "a" }, { id: "b" }]);
+});
+
+test("S105: what is lent at home is not the business's udhaar", () => {
+  const home: Profile = { id: "personal", packId: "salaried" };
+  const biz: Profile = { id: "business", packId: "transport" };
+  const second: Profile = { id: "biz-2", packId: "kirana" };
+  const all = ["personal", "business", "biz-2"];
+  const both = { id: "c", netPaise: 308100, books: { home: 7000, shop: 300000, "biz-2": 1100 } };
+  assert.deepEqual([home, biz, second].map((p) => netInProfile(both, p)), [7000, 300000, 1100]);
+  const sohan = { id: "s", netPaise: 10000, books: { home: 10000 } };
+  assert.equal(partyInProfile("s", {}, home, all, partyUse(sohan, [], home)), true);
+  assert.equal(partyInProfile("s", {}, biz, all, partyUse(sohan, [], biz)), false);
+  // A cash customer: nothing in the khata, but an income tagged with them.
+  const cash = { id: "k", books: {} };
+  const entries = [{ tags: ["book:shop", "cust:k"] }];
+  assert.equal(partyInProfile("k", {}, biz, all, partyUse(cash, entries, biz)), true);
+  assert.equal(partyInProfile("k", {}, home, all, partyUse(cash, entries, home)), false);
+  // Nothing written yet, and a server from before this.
+  assert.equal(partyInProfile("n", {}, home, all, partyUse({ id: "n", books: {} }, [], home)), true);
+  assert.equal(netInProfile({ netPaise: 500 }, biz), 500);
 });
