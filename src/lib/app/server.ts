@@ -19,6 +19,8 @@ import { cookies, headers } from "next/headers";
 
 export const ACCESS_COOKIE = "aq_at";
 export const REFRESH_COOKIE = "aq_rt";
+/** This browser's own name on the person's device list, so one browser can be removed without the others. */
+const DEVICE_COOKIE = "aq_did";
 const COOKIE_PATH = "/api/app";
 // Seconds. A little under the API's 7-day access token, so an expired token is
 // never sent; the refresh then happens once, on the first call after it lapses.
@@ -72,6 +74,15 @@ export async function setSession(accessToken: string, refreshToken: string): Pro
   const jar = await cookies();
   jar.set(ACCESS_COOKIE, accessToken, { ...cookieBase, maxAge: ACCESS_MAX_AGE });
   jar.set(REFRESH_COOKIE, refreshToken, { ...cookieBase, maxAge: REFRESH_MAX_AGE });
+}
+
+/** The browser's device id: made at its first sign-in and kept through signing out. */
+export async function deviceId(): Promise<string> {
+  const jar = await cookies();
+  const kept = jar.get(DEVICE_COOKIE)?.value;
+  const id = kept && /^web-[0-9a-f-]{36}$/.test(kept) ? kept : `web-${crypto.randomUUID()}`;
+  jar.set(DEVICE_COOKIE, id, { ...cookieBase, maxAge: 365 * 24 * 60 * 60 });
+  return id;
 }
 
 export async function clearSession(): Promise<void> {

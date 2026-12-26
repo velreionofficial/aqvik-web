@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { callApi, sameOrigin, setSession, unwrap } from "@/lib/app/server";
+import { callApi, deviceId, sameOrigin, setSession, unwrap } from "@/lib/app/server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const password = typeof input.password === "string" ? input.password.slice(0, 200) : "";
   if (identifier.length < 3 || password.length < 1) return NextResponse.json({ message: "Enter your email or phone and password." }, { status: 400 });
 
-  const result = await callApi("auth/login/v2", { method: "POST", body: { identifier, password, deviceId: "web" } });
+  const result = await callApi("auth/login/v2", { method: "POST", body: { identifier, password, deviceId: await deviceId() } });
   const data = unwrap(result.body) as { accessToken?: string; refreshToken?: string; user?: { displayName?: string } } | null;
   if (result.status >= 300 || !data?.accessToken || !data.refreshToken) {
     // The API's own wording (wrong password, locked for a while) is safe to show; nothing else is passed on.
