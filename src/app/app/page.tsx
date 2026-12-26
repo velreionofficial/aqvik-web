@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 
-import { Container } from "@/components/layout/container";
 import { Dashboard } from "./dashboard";
 
 export const metadata: Metadata = {
@@ -8,10 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// The signed-in pages draw their own frame, from edge to edge (S109).
 export default function AppPage() {
-  return (
-    <Container className="py-10">
-      <Dashboard />
-    </Container>
-  );
+  return <Dashboard />;
 }

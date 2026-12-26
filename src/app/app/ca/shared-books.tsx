@@ -144,7 +144,6 @@ export function SharedBooksView() {
     <div className="grid gap-6 [&>*]:min-w-0">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Books shared with you</h1>
-        <a href="/app" className="rounded-full border border-hairline px-4 py-1.5 text-sm">My AQVIK</a>
       </div>
       {msg ? <p className="text-sm text-muted">{msg}</p> : null}
       {pending.length > 0 ? (

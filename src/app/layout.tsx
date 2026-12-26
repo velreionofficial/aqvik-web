@@ -5,6 +5,7 @@ import { GeistSans } from "geist/font/sans";
 
 import "./globals.css";
 
+import { PublicOnly } from "@/components/layout/public-only";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteAnalytics } from "@/components/site-analytics";
@@ -97,10 +98,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
 
         <div aria-hidden="true" className="ambient pointer-events-none fixed inset-0 -z-10" />
-        <SiteHeader />
+        <PublicOnly><SiteHeader /></PublicOnly>
         <main id="main">{children}</main>
-        <SiteFooter />
-        <WhatsAppFloat />
+        <PublicOnly>
+          <SiteFooter />
+          <WhatsAppFloat />
+        </PublicOnly>
         <SiteAnalytics />
 
         <script

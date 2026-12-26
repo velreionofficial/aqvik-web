@@ -17,8 +17,11 @@ import {
 import { biggestSpends, dayOf, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
 import { billsOf, businessOf, photoIndexOf, rows as safeRows, text, textMap } from "@/lib/app/safe";
 import { tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
-import { spokenOverview } from "@/lib/app/spoken";
-import { ListenButton } from "./listen";
+import type { EntryEvent } from "@/lib/app/overview";
+import { dayWord, langFrom, tabWord, word, type Lang } from "@/lib/app/words";
+import { EntryDialog, type EntrySource, type EntryStart } from "./entry";
+import { EntriesPage, Heading, HomePage, PeoplePage } from "./home";
+import { Opening, Shell } from "./shell";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
 import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
@@ -42,8 +45,12 @@ import {
 
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
 type Account = { id: string; name: string; type?: string; currentBalance: number; isActive?: boolean };
-type Entry = { id: string; type: string; amount: number; accountId?: string; note?: string; occurredAt: string; tags?: string[] | string | null };
+type Entry = { id: string; type: string; amount: number; accountId?: string; categoryId?: string | null; borrowLendId?: string | null; note?: string; occurredAt: string; tags?: string[] | string | null };
 type Party = { id: string; name: string; phone?: string; partyType?: string; netPaise?: number; books?: Record<string, number> };
+
+/** The newest entries a page reads. The API gives as many as it is asked for; the page says so when there are more. */
+const ENTRY_LIMIT = 1000;
+const LANG_KEY = "aqvik.lang";
 
 class SignedOut extends Error {}
 
@@ -103,6 +110,11 @@ export function Dashboard() {
   const [parties, setParties] = useState<Party[]>([]);
   const [activeId, setActiveId] = useState<string>("");
   const [tab, setTab] = useState<Tab>("Overview");
+  const [opened, setOpened] = useState(false);
+  const [lang, setLangState] = useState<Lang>("en");
+  const [writing, setWriting] = useState<EntryStart | null>(null);
+  useEffect(() => { try { setLangState(langFrom(window.localStorage.getItem(LANG_KEY))); } catch { /* private mode: English */ } }, []);
+  const setLang = (l: Lang) => { setLangState(l); try { window.localStorage.setItem(LANG_KEY, l); } catch { /* not kept this time */ } };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -115,16 +127,19 @@ export function Dashboard() {
       const d = await api<Doc[]>("profile-docs", { query: { lean: "1" } });
       const [a, e, p] = await Promise.all([
         api<Account[]>("accounts"),
-        api<Entry[]>("financial-events", { query: { limit: "500" } }),
+        api<Entry[]>("financial-events", { query: { limit: String(ENTRY_LIMIT) } }),
         api<Party[]>("merchant-khata/parties"),
       ]);
+      // A refused call is said, never shown as an empty business.
+      if ([d, a, e, p].some((r) => r.status >= 300)) { setError("load"); return; }
       setDocs(Array.isArray(d.data) ? d.data : []);
       setAccounts(Array.isArray(a.data) ? a.data : []);
       setEntries(Array.isArray(e.data) ? e.data : []);
       setParties(Array.isArray(p.data) ? p.data : []);
+      setOpened(true);
     } catch (err) {
       if (err instanceof SignedOut) { window.location.href = "/app/login"; return; }
-      setError("Could not load your data. Check your connection and refresh.");
+      setError("load");
     } finally {
       setLoading(false);
     }
@@ -160,11 +175,6 @@ export function Dashboard() {
   // S105: with more than one profile, each shows its own people and only what is open with them there.
   const partiesHere = !multi ? parties : parties.filter((p) => partyInProfile(p.id, partyMap, active, ids, partyUse(p, entries, active))).map((p) => ({ ...p, netPaise: netInProfile(p, active) }));
   const myParties = partiesHere.filter((p) => p.partyType !== "supplier");
-  // The month the user is living in, and each entry's own local month: an entry made at 1 a.m. on the 1st is this month's.
-  const thisMonth = localToday().slice(0, 7);
-  const monthIn = myEntries.filter((e) => e.type === "income" && monthOf(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
-  const monthOut = myEntries.filter((e) => e.type === "expense" && monthOf(e.occurredAt) === thisMonth).reduce((s, e) => s + e.amount, 0);
-  const balance = myAccounts.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
   const business = businessOf(doc(folder, "business.json")?.body);
   const tabs = withGodowns(tabsFor(active.packId), hasGodowns(doc(folder, "godowns.json")?.body));
   const folderDocs = useMemo(() => docs.filter((x) => x.profileId === folder), [docs, folder]);
@@ -177,96 +187,58 @@ export function Dashboard() {
     window.location.href = "/app/login";
   }
 
-  if (loading) return <p className="text-muted">Loading your AQVIK...</p>;
-  if (error) return <p className="text-red-400">{error}</p>;
+  const today = localToday();
+  const staffIds = new Set(staff.map((p) => p.id));
+  const partial = entries.length >= ENTRY_LIMIT;
+  const ownName = isBusiness(active) ? business.tradeName || business.legalName || profileName(active) : text(business.tradeName) || profileName(active);
+
+  /** A person added here belongs to the open profile, as in the app; a name already known keeps its place. */
+  async function addPerson(name: string, phone: string): Promise<string | null> {
+    try {
+      const res = await api<Party>("merchant-khata/parties", { method: "POST", body: { name: name.slice(0, 80), partyType: "customer", phone: phone || undefined } });
+      if (res.status >= 300 || !res.data?.id) return null;
+      const id = res.data.id;
+      if ((isBusiness(active) && !isLegacy(active)) || (!parties.some((p) => p.id === id) && !partyMap[id])) {
+        await saveDoc("_user", "party-profiles.json", { ...partyMap, [id]: active.id }, doc("_user", "party-profiles.json")?.rev ?? 0, partyMap);
+      }
+      return id;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return null; } throw err; }
+  }
+  async function sendEntry(event: EntryEvent): Promise<boolean> {
+    try {
+      const res = await api<{ results?: Array<{ status?: string }> }>("sync/push", { method: "POST", body: { deviceId: "aqvik-web", items: [{ isDeleted: false, event }] } });
+      return res.status < 300 && !(res.data?.results ?? []).some((r) => r.status === "rejected");
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
+  }
+
+  if (!opened) {
+    return error ? (
+      <div className="mx-auto grid min-h-dvh max-w-md place-content-center gap-4 px-6 text-center">
+        <p role="alert">{word(lang, "loadFail")}</p>
+        <button onClick={() => void load()} className="min-h-11 rounded-xl bg-primary px-5 font-medium text-black">{word(lang, "refresh")}</button>
+        <button onClick={() => void logout()} className="min-h-11 text-sm text-muted">{word(lang, "signOut")}</button>
+      </div>
+    ) : <Opening label={word(lang, "loading")} />;
+  }
+
+  const source: EntrySource = { lang, profile: active, accounts: myAccounts, parties: partiesHere.filter((p) => p.partyType !== "supplier" && !staffIds.has(p.id)), today, send: sendEntry, addPerson, onDone: () => void load() };
+  const title = tabWord(lang, shown, { business: isBusiness(active), packId: active.packId });
 
   return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="flex items-center justify-between gap-3">
-        {/* Phones: one dropdown. Wider screens: a button per profile. */}
-        <select aria-label="Profile" value={active.id} onChange={(e) => setActiveId(e.target.value)}
-          className="min-w-0 flex-1 rounded-full border border-hairline bg-surface px-4 py-2 text-sm text-foreground sm:hidden">
-          {profiles.map((p) => <option key={p.id} value={p.id}>{profileName(p)}</option>)}
-        </select>
-        <div className="hidden flex-wrap items-center gap-2 sm:flex">
-          {profiles.map((p) => (
-            <button key={p.id} onClick={() => setActiveId(p.id)}
-              className={`rounded-full border px-4 py-1.5 text-sm ${p.id === active.id ? "border-primary bg-primary text-black" : "border-hairline text-foreground hover:bg-surface"}`}>
-              {profileName(p)}
-            </button>
-          ))}
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <button onClick={() => void load()} aria-label="Refresh" className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">
-            <span className="sm:hidden">↻</span><span className="hidden sm:inline">Refresh</span>
-          </button>
-          {/* S72: books a client shared with this account (a CA's view). */}
-          <a href="/app/ca" className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">
-            <span className="sm:hidden">CA</span><span className="hidden sm:inline">Shared with me</span>
-          </a>
-          <button onClick={() => void logout()} className="rounded-full border border-hairline px-3 py-1.5 text-sm hover:bg-surface sm:px-4">Sign out</button>
-        </div>
-      </div>
-
-      {/* One line of tabs that scrolls sideways on a phone, instead of wrapping onto two. */}
-      <nav className="-mx-1 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-hairline px-1 [scrollbar-width:none]">
-        {tabs.map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`shrink-0 px-3 py-2 text-sm ${shown === t ? "border-b-2 border-primary text-foreground" : "text-muted"}`}>{t}</button>
-        ))}
-      </nav>
+    <Shell lang={lang} setLang={setLang} profiles={profiles} active={active} onProfile={setActiveId} tabs={tabs} shown={shown} onTab={setTab}
+      onNew={() => setWriting({ kind: "income" })} onRefresh={() => void load()} refreshing={loading} onSignOut={() => void logout()}>
+      {writing ? <EntryDialog key={`${active.id}-${writing.kind}-${writing.partyId ?? ""}`} source={source} start={writing} onClose={() => setWriting(null)} /> : null}
+      <div className="grid gap-5 [&>*]:min-w-0">
+      {error ? <p role="alert" className="rounded-xl border border-red-400/40 px-4 py-3 text-sm text-red-300">{word(lang, "loadFail")}</p> : null}
 
       {shown === "Overview" ? (
-        <div className="grid gap-6">
-          {/* S83: the three figures below, said aloud for anyone who would rather hear than read them. */}
-          <ListenButton what={() => spokenOverview({ balancePaise: balance, monthInPaise: monthIn, monthOutPaise: monthOut })} />
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="Balance" value={formatRupees(balance)} />
-            <Stat label="In this month" value={formatRupees(monthIn)} />
-            <Stat label="Out this month" value={formatRupees(monthOut)} />
-          </div>
-          <Card title="Accounts">
-            {myAccounts.length === 0 ? <p className="text-sm text-muted">No accounts in this profile.</p> : (
-              <table className="w-full text-sm"><tbody>
-                {myAccounts.map((a) => <tr key={a.id} className="border-t border-hairline"><td className="py-2">{a.name}</td><td className="py-2 text-right">{formatRupees(Number(a.currentBalance) || 0)}</td></tr>)}
-              </tbody></table>
-            )}
-          </Card>
-          <AddEntry key={active.id} profile={active} accounts={myAccounts} onDone={load} />
-        </div>
-      ) : null}
-
-      {shown === "Entries" ? (
-        <Card title={`Entries (${myEntries.length})`}>
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted"><tr><th className="py-2">Date</th><th>Type</th><th>Note</th><th className="text-right">Amount</th><th /></tr></thead>
-            <tbody>
-              {myEntries.slice(0, 300).map((e) => (
-                <tr key={e.id} className="border-t border-hairline">
-                  <td className="py-2">{dayOf(e.occurredAt)}</td><td>{e.type}</td><td className="max-w-[24ch] truncate">{e.note ?? ""}</td>
-                  <td className={`text-right ${e.type === "income" ? "text-emerald-400" : e.type === "expense" ? "text-red-400" : ""}`}>{formatRupees(e.amount)}</td>
-                  <td className="pl-3 text-right">{(photoIndex[e.id] ?? []).map((p, i) => (
-                    <button key={p.file} className="text-primary" onClick={() => void openPhoto(p.file)}>Photo {i + 1}</button>
-                  ))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      ) : null}
-
-      {shown === "Customers" ? (
-        <div className="grid gap-6">
-          <Card title={`Customers (${myParties.length})`}>
-            <table className="w-full text-sm"><tbody>
-              {myParties.map((p) => (
-                <tr key={p.id} className="border-t border-hairline"><td className="py-2">{p.name}</td><td>{p.phone ?? ""}</td>
-                  <td className="text-right">{p.netPaise ? formatRupees(p.netPaise) : "-"}</td></tr>
-              ))}
-            </tbody></table>
-          </Card>
-          <AddCustomer known={parties.map((p) => p.id)} profile={active} partyMap={partyMap} mapRev={doc("_user", "party-profiles.json")?.rev ?? 0} onDone={load} />
-        </div>
-      ) : null}
+        <HomePage key={active.id} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
+          file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => { setTab(t); window.scrollTo({ top: 0 }); }} onEntry={setWriting} />
+      ) : shown === "Entries" ? (
+        <EntriesPage key={active.id} lang={lang} title={title} entries={myEntries} parties={parties} photos={photoIndex} onPhoto={(f) => void openPhoto(f)} partial={partial} onNew={() => setWriting({ kind: "income" })} />
+      ) : shown === "Customers" ? (
+        <PeoplePage key={active.id} lang={lang} title={title} profile={active} parties={partiesHere.filter((p) => !staffIds.has(p.id))} businessName={ownName} onEntry={setWriting} addPerson={addPerson} onDone={() => void load()} />
+      ) : <Heading title={title} />}
 
       {shown === "Trips" ? (
         <div className="grid gap-6">
@@ -274,7 +246,7 @@ export function Dashboard() {
           drivers={staff.filter((p) => p.role !== "khalasi")}
           file={tripsDoc?.body} rev={tripsDoc?.rev ?? 0} folder={folder} onDone={load} />
         <Card title="Trips">
-          <SimpleTable rows={trips.slice().reverse()} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
+          <SimpleTable rows={trips.slice().reverse().map((t) => ({ ...t, vehicleId: vehicles.find((v) => v.id === t.vehicleId)?.number || t.vehicleId, date: dayWord("en", t.date) || t.date, freight: rupeesToPaise(t.freight) ? formatRupees(rupeesToPaise(t.freight) ?? 0) : t.freight }))} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
         </Card>
         </div>
       ) : null}
@@ -382,19 +354,19 @@ export function Dashboard() {
       {shown === "Business" ? (
         <BusinessForm folder={folder} current={business} rev={doc(folder, "business.json")?.rev ?? 0} onDone={load} />
       ) : null}
-
-    </div>
+      </div>
+    </Shell>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl border border-hairline p-5"><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></div>;
+  return <div className="rounded-2xl border border-hairline bg-surface p-5"><p className="text-sm text-muted">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></div>;
 }
 
 // S97: whatever is inside a card scrolls sideways INSIDE the card when it is wider than the screen (a table with a
 // long customer name on a phone); before, it pushed the whole page sideways. The title wraps instead of running off.
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="min-w-0 rounded-2xl border border-hairline p-5"><h2 className="mb-3 text-lg font-medium [overflow-wrap:anywhere]">{title}</h2><div className="overflow-x-auto">{children}</div></section>;
+  return <section className="min-w-0 rounded-2xl border border-hairline bg-surface p-5"><h2 className="mb-3 text-lg font-medium [overflow-wrap:anywhere]">{title}</h2><div className="overflow-x-auto">{children}</div></section>;
 }
 
 function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; cols: Array<[string, string]> }) {
@@ -411,85 +383,7 @@ function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; col
 
 // S97: "min-w-0 max-w-full" - a dropdown is as wide as its longest choice, so one long account or customer name made
 // the dropdown, the form around it and then the whole page wider than a phone. A field now never outgrows its place.
-const input = "min-w-0 max-w-full rounded-xl border border-hairline bg-surface px-3 py-2 text-foreground outline-none focus:border-primary";
-
-function AddEntry({ profile, accounts, onDone }: { profile: Profile; accounts: Account[]; onDone: () => void }) {
-  const [type, setType] = useState<"income" | "expense">("expense");
-  // S106: an owner can write home money from the business; it carries no business tag, as in the app.
-  const [home, setHome] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [note, setNote] = useState("");
-  const [date, setDate] = useState(() => localToday());
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function save() {
-    const paise = rupeesToPaise(amount);
-    if (!paise) { setMsg("Enter an amount."); return; }
-    if (!accountId) { setMsg("Choose an account."); return; }
-    setBusy(true); setMsg(null);
-    try {
-      const res = await api("financial-events", { method: "POST", body: {
-        type, amount: paise, accountId, note: note.trim() || undefined,
-        occurredAt: new Date(`${date}T12:00:00`).toISOString(), tags: home ? undefined : tagsFor(profile),
-      } });
-      if (res.status < 300) { setHome(false); setAmount(""); setNote(""); setMsg("Saved. It reaches the phone on its next sync."); onDone(); }
-      else setMsg("Could not save.");
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-  return (
-    <Card title={`Add an entry to ${home ? "Personal" : profileName(profile)}`}>
-      {isBusiness(profile) ? (
-        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Whose money is this?">
-          {([[false, profileName(profile)], [true, "Personal"]] as const).map(([value, label]) => (
-            <button key={label} type="button" aria-pressed={home === value} onClick={() => setHome(value)} className={`rounded-xl border px-4 py-2 text-sm ${home === value ? "border-primary bg-primary text-black" : "border-hairline text-muted"}`}>{label}</button>
-          ))}
-          {home ? <p className="w-full text-xs text-muted">Goes into Personal. It will not change the business&apos;s profit.</p> : null}
-        </div>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <select value={type} onChange={(e) => setType(e.target.value as "income" | "expense")} className={input}><option value="expense">Money out (expense)</option><option value="income">Money in (income)</option></select>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (₹)" inputMode="decimal" className={input} />
-        <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
-          <option value="">Account...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={200} className={`${input} sm:col-span-2`} />
-      </div>
-      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-      <button disabled={busy} onClick={() => void save()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save entry</button>
-    </Card>
-  );
-}
-
-function AddCustomer({ profile, partyMap, mapRev, known, onDone }: { known: readonly string[]; profile: Profile; partyMap: Record<string, string>; mapRev: number; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  async function save() {
-    if (name.trim().length < 2) { setMsg("Enter a name."); return; }
-    try {
-      const res = await api<Party>("merchant-khata/parties", { method: "POST", body: { name: name.trim().slice(0, 80), partyType: "customer", phone: phone.trim() || undefined } });
-      if (res.status >= 300) { setMsg("Could not add."); return; }
-      // A new customer belongs to the profile it was added in, exactly as in the app; a name already known keeps its place.
-      if ((isBusiness(profile) && !isLegacy(profile)) || (!known.includes(res.data.id) && !partyMap[res.data.id])) {
-        await saveDoc("_user", "party-profiles.json", { ...partyMap, [res.data.id]: profile.id }, mapRev, partyMap);
-      }
-      setName(""); setPhone(""); setMsg("Added."); onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-  }
-  return (
-    <Card title="Add a customer">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" maxLength={80} className={input} />
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone (optional)" inputMode="tel" maxLength={15} className={input} />
-      </div>
-      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-      <button onClick={() => void save()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black">Add customer</button>
-    </Card>
-  );
-}
+const input = "min-w-0 max-w-full rounded-xl border border-hairline-strong bg-background px-3 py-2 text-foreground outline-none focus:border-primary";
 
 const BUSINESS_FIELDS: Array<[keyof Business, string]> = [["legalName", "Legal name"], ["tradeName", "Trade name"], ["address", "Address"], ["gstin", "GSTIN"], ["phone", "Phone"]];
 

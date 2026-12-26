@@ -1,0 +1,15 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+
+/**
+ * The public site's header, footer and WhatsApp button (S109). A signed-in
+ * person's pages have a frame of their own, so "Join the beta" is not shown
+ * to someone already using AQVIK. The sign-in page keeps the public frame.
+ */
+export function PublicOnly({ children }: { children: ReactNode }) {
+  const path = usePathname() ?? "/";
+  const signedIn = (path === "/app" || path.startsWith("/app/")) && !path.startsWith("/app/login");
+  return signedIn ? null : <>{children}</>;
+}
