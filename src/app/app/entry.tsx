@@ -7,21 +7,29 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
-import { categoriesFor, categoryId, categoryLabel } from "@/lib/app/categories";
+import { categoryName, type Flow } from "@/lib/app/categories";
+import { qtyNote } from "@/lib/app/tripFix";
 import { entryEvent, entryProblem, needsAccount, type EntryKind, type EntryEvent, type OParty } from "@/lib/app/overview";
-import { formatRupees, isBusiness, profileName, rupeesToPaise, tagsFor, type Profile } from "@/lib/app/profiles";
+import { formatRupees, isBusiness, profileName, rupeesToPaise, tagsFor, type Profile, type PackId } from "@/lib/app/profiles";
 import { word, type Lang, type WordKey } from "@/lib/app/words";
+import { tagValue } from "@/lib/app/books";
+import { isEmi, onlyDriver, staffTags, wageOf, type Member } from "@/lib/app/staffTags";
+import { CategoryField, TYPED } from "./pieces";
 
 export interface EntrySource {
   lang: Lang; profile: Profile; accounts: ReadonlyArray<{ id: string; name: string }>; parties: readonly OParty[]; today: string;
+  /** S114: the trucks and the people an entry can be for, and the tags a cost of that truck carries. */
+  vehicles: ReadonlyArray<{ id: string; number: string; emiAmount: string }>; staff: readonly Member[]; costTags: (vehicleId: string) => string[];
   /** Sends one entry; false when it was refused. Throws when there is no connection. */
   send: (event: EntryEvent) => Promise<boolean>;
   /** Adds a person to this profile and gives their id, null when refused. */
   addPerson: (name: string, phone: string, kind?: "customer" | "supplier" | "person") => Promise<string | null>;
+  /** The id of a kind the person typed, added to the account when it is new; null when refused. */
+  addCategory: (typed: string, packId: PackId, kind: Flow) => Promise<string | null>;
   onDone: () => void;
 }
 /** `tags` go on the entry (its vehicle or trip) and `about` says whose it is. */
-export interface EntryStart { kind: EntryKind; partyId?: string; tags?: string[]; about?: string; amount?: string; category?: string }
+export interface EntryStart { kind: EntryKind; partyId?: string; tags?: string[]; about?: string; amount?: string; category?: string; /** Whose wage it is unless another is chosen. */ staffId?: string }
 
 export const field = "h-11 w-full min-w-0 rounded-xl border border-hairline-strong bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-dim focus-visible:border-primary sm:text-sm";
 const KINDS: readonly EntryKind[] = ["income", "expense", "lent", "back", "owed", "paid"];
@@ -44,6 +52,8 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // Kept until the entry is saved: pressing Save again after a lost answer sends the same entry, not a second one.
+  const [typedKind, setTypedKind] = useState(""); const [qty, setQty] = useState(""); const [rate, setRate] = useState(""); const [unit, setUnit] = useState(""); const [askQty, setAskQty] = useState(false);
+  const [veh, setVeh] = useState<string | null>(null); const [crew, setCrew] = useState<string | null>(null); const filled = useRef("");
   const id = useRef("");
   // Whose book it goes into. Udhaar is always the open profile's own.
   const inBusiness = business && !home;
@@ -62,7 +72,24 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const pool = kind === "back" || kind === "paid" ? parties.filter((p) => dueOf(p) > 0) : parties;
   const offers = chosen ? [] : pool.filter((p) => typed === "" ? dueOf(p) > 0 : p.name.toLowerCase().includes(typed) || (p.phone ?? "").includes(typed)).slice(0, 5);
   const isNew = (kind === "lent" || kind === "owed") && !chosen && same.length === 0 && who.trim().length >= 2;
-  const names = categoriesFor(home ? "salaried" : s.profile.packId, kind === "income" ? "income" : "expense");
+  const flow: Flow = kind === "income" ? "income" : "expense"; const packFor: PackId = home || !business ? (business ? "salaried" : s.profile.packId) : s.profile.packId;
+  // Diesel and material are bought by a rate: those two ask for it straight away, the rest when wanted.
+  const named = categoryName(category) ?? ""; const byRate = kind === "expense" && !person && (askQty || /Diesel|Stock purchase|\/ Material$|\/ Fuel$|Cattle feed/.test(named));
+  const unitNow = unit || (/Diesel|Fuel/.test(named) ? "L" : /Stock purchase|Material/.test(named) ? "ton" : "nos");
+  // S114: which truck, and whose. A driver's pay goes to the truck's own driver, and choosing the driver brings the truck, until another is chosen.
+  const ownTruck = tagValue(start?.tags ?? null, "veh:") ?? ""; const labels = inBusiness && !person;
+  const wage = labels && kind === "expense" ? wageOf(named) : null;
+  const askTruck = labels && !start?.tags && s.vehicles.length > 0;
+  const picked = ownTruck || (veh ?? "");
+  const usual = start?.staffId && s.staff.some((x) => x.id === start.staffId) ? start.staffId : onlyDriver(s.staff, picked);
+  const staffId = !labels ? "" : crew ?? (wage ? usual : "");
+  const theirs = wage ? s.staff.find((x) => x.id === staffId)?.vehicleId ?? "" : "";
+  const vehicleId = !labels ? "" : ownTruck || (veh ?? (askTruck && s.vehicles.some((v) => v.id === theirs) ? theirs : ""));
+  const people = [...s.staff].filter((x) => (wage ? true : vehicleId !== "" && x.vehicleId === vehicleId)).sort((a, b) => Number(b.vehicleId === vehicleId) - Number(a.vehicleId === vehicleId));
+  const askStaff = labels && people.length > 0;
+  /** A truck's EMI is the same every month: it is filled in, and can be changed. */
+  const fillEmi = (cat: string, truck: string) => { const emi = s.vehicles.find((v) => v.id === truck)?.emiAmount.replace(/,/g, "").trim() ?? ""; if (isEmi(categoryName(cat)) && Number(emi) > 0 && (amount.trim() === "" || amount === filled.current)) { setAmount(emi); filled.current = emi; } };
+  const byQty = (q: string, r: string) => { setQty(q); setRate(r); const a = Number(q.replace(/,/g, "")); const b = Number(r.replace(/,/g, "")); if (a > 0 && b > 0) setAmount(String(Math.round(a * b * 100) / 100)); };
   const change = (work: () => void) => { work(); setMsg(null); };
 
   async function save() {
@@ -72,8 +99,15 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
       const text = problem === "person" && same.length > 1 ? w("pSame") : problem === "tooMuch" ? `${w("pTooMuch")} ${chosen?.name}: ${formatRupees(chosen ? Math.max(0, dueOf(chosen)) : 0)}` : w(({ amount: "pAmount", account: "pAccount", person: "pPerson" } as const)[problem]);
       setMsg({ ok: false, text }); return;
     }
+    if (!person && category === TYPED && !typedKind.trim()) { setMsg({ ok: false, text: w("pKind") }); return; }
     setBusy(true); setMsg(null);
     try {
+      if (!person && category === TYPED) {
+        if (typedKind.includes("/")) { setMsg({ ok: false, text: w("pKind") }); return; }
+        const made = await s.addCategory(typedKind, packFor, flow);
+        if (!made) { setMsg({ ok: false, text: w("failed") }); return; }
+        draft.category = made; setCategory(made); setTypedKind("");
+      }
       let to = draft.partyId;
       if (to === "new") {
         const made = await s.addPerson(who.trim(), phone.trim(), toUs || !business ? "customer" : "supplier");
@@ -81,10 +115,10 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
         to = made; setPartyId(made);
       }
       if (!id.current) id.current = crypto.randomUUID();
-      const ok = await s.send(entryEvent({ ...draft, partyId: to }, { id: id.current, business: inBusiness, tags: home ? [] : [...(tagsFor(s.profile) ?? []), ...(start?.tags ?? [])], note, day: date, today: s.today, now: new Date().toISOString() }));
+      const ok = await s.send(entryEvent({ ...draft, partyId: to }, { id: id.current, business: inBusiness, tags: home ? [] : [...(tagsFor(s.profile) ?? []), ...(start?.tags ?? []), ...(askTruck && vehicleId ? (kind === "expense" ? s.costTags(vehicleId) : [`veh:${vehicleId}`]) : []), ...staffTags(staffId, categoryName(draft.category))].filter((t, i, all) => all.indexOf(t) === i), note: byRate ? qtyNote(qty, unitNow, rate, note) : note, day: date, today: s.today, now: new Date().toISOString() }));
       if (!ok) { setMsg({ ok: false, text: w("failed") }); return; }
       id.current = "";
-      setAmount(""); setNote(""); setCategory(""); setWho(""); setPartyId(""); setPhone(""); setHome(false); setDate(s.today);
+      setAmount(""); setNote(""); setQty(""); setRate(""); setUnit(""); setAskQty(false); setCategory(""); setVeh(null); setCrew(null); filled.current = ""; setWho(""); setPartyId(""); setPhone(""); setHome(false); setDate(s.today);
       setMsg({ ok: true, text: w("saved") });
       s.onDone();
     } catch { setMsg({ ok: false, text: w("offline") }); }
@@ -133,12 +167,23 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
               {home ? <p className="col-span-2 text-xs text-muted">{w("homeHint")}</p> : null}
             </div>
           ) : null}
-          <label className="grid gap-1.5 text-sm text-muted">{w("forWhat")}
-            <select value={category} onChange={(e) => change(() => setCategory(e.target.value))} className={field}>
-              <option value="">{w("other")}</option>
-              {names.filter((n) => !n.startsWith("Other ")).map((n) => <option key={n} value={categoryId(kind === "income" ? "income" : "expense", n)}>{categoryLabel(n, s.lang === "hi")}</option>)}
-            </select>
-          </label>
+          <CategoryField lang={s.lang} packId={packFor} kind={flow} value={category} typed={typedKind} onValue={(v) => change(() => { setCategory(v); fillEmi(v, vehicleId); })} onTyped={(v) => change(() => setTypedKind(v))} />
+          {askTruck || askStaff ? (
+            <div className="grid grid-cols-2 gap-2">
+              {askTruck ? <label className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${askStaff ? "" : "col-span-2"}`}>{w(isEmi(named) ? "whichEmi" : "vehicle")}<select value={vehicleId} onChange={(e) => change(() => { setVeh(e.target.value); if (!wage) setCrew(null); fillEmi(category, e.target.value); })} className={field}><option value="">{w("none")}</option>{s.vehicles.map((v) => <option key={v.id} value={v.id}>{v.number}</option>)}</select></label> : null}
+              {askStaff ? <label className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${askTruck ? "" : "col-span-2"}`}>{w(wage ? "whosePay" : "throughDriver")}<select value={staffId} onChange={(e) => change(() => setCrew(e.target.value))} className={field}><option value="">{w("none")}</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label> : null}
+              {askTruck && !vehicleId && /^(Vehicle|Trips) \//.test(named) ? <p className="col-span-2 text-xs text-warning">{w("pickTruck")}</p> : null}
+              {wage && !staffId ? <p className="col-span-2 text-xs text-warning">{w("pickStaff")}</p> : null}
+            </div>
+          ) : null}
+          {wage && s.staff.length === 0 ? <p className="text-xs text-muted">{w("noStaffYet")}</p> : null}
+          {byRate ? (
+            <div className="grid grid-cols-3 gap-2">
+              <label className="grid min-w-0 gap-1.5 text-sm text-muted">{w("qty")}<input value={qty} onChange={(e) => change(() => byQty(e.target.value, rate))} inputMode="decimal" className={field} /></label>
+              <label className="grid min-w-0 gap-1.5 text-sm text-muted">{w("unit")}<select value={unitNow} onChange={(e) => setUnit(e.target.value)} className={field}>{[...new Set(["L", "ton", "kg", "quintal", "cft", "brass", "nos", "bag", unitNow])].map((u) => <option key={u}>{u}</option>)}</select></label>
+              <label className="grid min-w-0 gap-1.5 text-sm text-muted">{w("rate")}<input value={rate} onChange={(e) => change(() => byQty(qty, e.target.value))} inputMode="decimal" className={field} /></label>
+            </div>
+          ) : kind === "expense" && !wage && !isEmi(named) ? <button type="button" onClick={() => setAskQty(true)} className="min-h-9 w-fit text-sm text-primary">{w("addQty")}</button> : null}
         </>
       )}
       <div className="grid grid-cols-2 gap-2">

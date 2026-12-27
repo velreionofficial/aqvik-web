@@ -73,7 +73,7 @@ export function businessOf(v: unknown): Business {
   return out as Business;
 }
 
-const LINE_KEYS = ["date", "material", "quantity", "unit", "rate", "amount", "vehicle", "rst", "challan", "place", "tripId"] as const;
+const LINE_KEYS = ["date", "material", "quantity", "unit", "rate", "amount", "vehicle", "rst", "challan", "place", "tripId", "gross", "tare"] as const;
 export type SafeBill = Bill & { id: string; customerId?: string; lines: Array<BillLine & { tripId?: string }> };
 
 /** The supply bills of a file, each with text fields and lines that are records. */
@@ -87,7 +87,7 @@ export function billsOf(v: unknown): SafeBill[] {
     const lines = records(b.lines).map((l) => {
       const line: Record<string, string> = {};
       for (const k of LINE_KEYS) { const value = text(l[k]); if (value !== "") line[k] = value; }
-      return line as BillLine & { tripId?: string };
+      return { ...line, ...(isRecord(l.extra) ? { extra: textMap(l.extra) } : {}) } as BillLine & { tripId?: string };
     });
     out.push({ id, number: text(b.number), date: text(b.date), ...(text(b.customerId) ? { customerId: text(b.customerId) } : {}), customerName: text(b.customerName), notes: text(b.notes), status: text(b.status), lines });
   }

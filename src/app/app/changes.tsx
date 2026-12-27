@@ -2,13 +2,13 @@
 
 /** Putting right what is already written (S111): a supply bill, a trip, a person's details; and adding a business. */
 import { useState } from "react";
-import { ArrowLeftRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Pencil, Printer, Trash2 } from "lucide-react";
 
 import { billTotalPaise } from "@/lib/app/billPrint";
 import { hireDue, labelMoney } from "@/lib/app/books";
 import { categoryId } from "@/lib/app/categories";
 import type { OParty } from "@/lib/app/overview";
-import { formatRupees, isBusiness, profileName, rupeesToPaise, type PackId } from "@/lib/app/profiles";
+import { formatRupees, isBusiness, profileName, type PackId } from "@/lib/app/profiles";
 import type { SafeBill } from "@/lib/app/safe";
 import { billAdjust, billInputs, billLines, inputPaise, recordId, removeItem, withRecord, type BillInput } from "@/lib/app/writes";
 import { word } from "@/lib/app/words";
@@ -16,6 +16,8 @@ import { button, Head, primary, type TripRow } from "./details";
 import { field } from "./entry";
 import { Panel } from "./home";
 import { PartyForm, TransferForm } from "./money";
+import { fromRows, OwnLines, toRows, type OwnRow } from "./pieces";
+import { TripForm } from "./trips";
 import { ActionForm, Confirm, hasAllSince, rs, Sheet, small, useSay, useSheet, useWork } from "./work";
 
 const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
@@ -24,7 +26,7 @@ const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
 export function EditBill({ bill, raw, vehicles, onBack }: { bill: SafeBill; raw: unknown; vehicles: ReadonlyArray<{ id: string; number: string }>; onBack: () => void }) {
   const w = useWork(); const t = useSay();
   const before = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const [lines, setLines] = useState<BillInput[]>(() => billInputs(before.lines)); const [notes, setNotes] = useState(bill.notes ?? ""); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const [lines, setLines] = useState<BillInput[]>(() => billInputs(before.lines)); const [own, setOwn] = useState<OwnRow[][]>(() => billInputs(before.lines).map((l) => toRows(l.extra))); const [notes, setNotes] = useState(bill.notes ?? ""); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const total = lines.reduce((s, l) => s + inputPaise(l), 0); const was = billTotalPaise(bill);
   const set = (i: number, p: Partial<BillInput>) => { setMsg(null); setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l))); };
   async function save() {
@@ -34,7 +36,7 @@ export function EditBill({ bill, raw, vehicles, onBack }: { bill: SafeBill; raw:
       const move = billAdjust({ id: bill.id, number: bill.number ?? "", customerId: bill.customerId ?? "" }, was, total);
       // The due first: if it is refused, the bill has not changed either.
       if (move && !(await w.add(move))) { setMsg(word(w.lang, "failed")); return; }
-      const ok = await w.change("supply-bills.json", (f) => withRecord(f, "bills", bill.id, (b) => ({ ...b, lines: billLines(b.lines, lines, recordId), notes: notes.trim(), editedAt: new Date().toISOString() })));
+      const ok = await w.change("supply-bills.json", (f) => withRecord(f, "bills", bill.id, (b) => ({ ...b, lines: billLines(b.lines, lines, recordId), columns: [...new Set([...(Array.isArray(b.columns) ? (b.columns as string[]) : []), ...lines.flatMap((l) => Object.keys(l.extra ?? {}))])], notes: notes.trim(), editedAt: new Date().toISOString() })));
       if (!ok) {
         // Take the difference back, so the due still agrees with the bill as it stands.
         if (move) await w.add({ ...move, type: move.type === "lend" ? "lend_repayment" : "lend", note: `${move.note} (undone)` });
@@ -44,19 +46,21 @@ export function EditBill({ bill, raw, vehicles, onBack }: { bill: SafeBill; raw:
     } catch { setMsg(word(w.lang, "offline")); } finally { setBusy(false); }
   }
   const label = "grid min-w-0 gap-1.5 text-sm text-muted";
-  const cell = (i: number, k: "vehicle" | "rst" | "place" | "material" | "quantity" | "rate", l: string, n = false) => <label className={label}>{l}<input value={lines[i]?.[k] ?? ""} list={k === "vehicle" ? "aqvik-trucks-edit" : undefined} onChange={(e) => set(i, { [k]: e.target.value })} inputMode={n ? "decimal" : undefined} maxLength={40} className={field} /></label>;
+  const cell = (i: number, k: "vehicle" | "rst" | "challan" | "place" | "material" | "quantity" | "rate", l: string, n = false) => <label className={label}>{l}<input value={lines[i]?.[k] ?? ""} list={k === "vehicle" ? "aqvik-trucks-edit" : undefined} onChange={(e) => set(i, { [k]: e.target.value })} inputMode={n ? "decimal" : undefined} maxLength={40} className={field} /></label>;
   return (
     <div className="grid gap-4 lg:gap-5">
       <Head lang={w.lang} title={`${word(w.lang, "editBill")} ${bill.number ?? ""}`} sub={bill.customerName} onBack={onBack} />
       <Panel>
+        <p className="mb-3 text-sm text-muted">{word(w.lang, "noHint")}</p>
         <div className="grid gap-3">{lines.map((l, i) => (
           <fieldset key={l.id || i} className="min-w-0 rounded-xl border border-hairline-strong p-3">
-            <div className="mb-2 flex min-h-8 items-center justify-between gap-3 text-sm"><span className="text-muted">{word(w.lang, "load")} {i + 1}</span><span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(inputPaise(l))}</b>{lines.length > 1 ? <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} className="min-h-9 text-xs text-muted hover:text-foreground">{word(w.lang, "removeLoad")}</button> : null}</span></div>
+            <div className="mb-2 flex min-h-8 items-center justify-between gap-3 text-sm"><span className="text-muted">{word(w.lang, "load")} {i + 1}</span><span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(inputPaise(l))}</b>{lines.length > 1 ? <button type="button" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setOwn(own.filter((_, j) => j !== i)); }} className="min-h-9 text-xs text-muted hover:text-foreground">{word(w.lang, "removeLoad")}</button> : null}</span></div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <label className={label}>{word(w.lang, "date")}<input type="date" value={l.date} onChange={(e) => set(i, { date: e.target.value })} className={field} /></label>
-              {cell(i, "vehicle", word(w.lang, "truckNo"))}{cell(i, "rst", word(w.lang, "rst"))}{cell(i, "place", word(w.lang, "place"))}{cell(i, "material", word(w.lang, "material"))}{cell(i, "quantity", word(w.lang, "qty"), true)}
+              {cell(i, "vehicle", word(w.lang, "truckNo"))}{cell(i, "rst", word(w.lang, "rst"))}{cell(i, "challan", word(w.lang, "challanNo"))}{cell(i, "place", word(w.lang, "place"))}{cell(i, "material", word(w.lang, "material"))}{cell(i, "quantity", word(w.lang, "qty"), true)}
               <label className={label}>{word(w.lang, "unit")}<select value={l.unit} onChange={(e) => set(i, { unit: e.target.value })} className={field}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></label>{cell(i, "rate", word(w.lang, "rate"), true)}
             </div>
+            <div className="mt-3"><OwnLines lang={w.lang} rows={own[i] ?? []} onRows={(r) => { setOwn(lines.map((_, j) => (j === i ? r : own[j] ?? []))); set(i, { extra: fromRows(r) }); }} /></div>
           </fieldset>
         ))}<datalist id="aqvik-trucks-edit">{vehicles.map((v) => <option key={v.id} value={v.number} />)}</datalist></div>
         <button type="button" onClick={() => { const l = lines[lines.length - 1]; setLines([...lines, { date: l?.date ?? w.today, rst: "", vehicle: "", place: l?.place ?? "", material: l?.material ?? "", quantity: "", unit: l?.unit ?? "ton", rate: l?.rate ?? "" }]); }} className={`${button} mt-3`}>{word(w.lang, "addLoad")}</button>
@@ -82,8 +86,10 @@ export function BillActions({ bill, onEdit }: { bill: SafeBill; onEdit: () => vo
 }
 
 /** A trip's own corrections. Its money entries are put right where they are, one by one, as in the app. */
-export function TripActions({ trip, raw, billed, onGone }: { trip: TripRow; raw: unknown; billed: boolean; onGone: () => void }) {
-  const w = useWork(); const t = useSay(); const { sheet, show, close } = useSheet<"edit" | "off" | "hire">(); const hire = hireDue(raw);
+/** The number the app gives a bilty is its own, not a line to edit. */
+const ownOf = (extra: unknown) => Object.fromEntries(Object.entries(extra && typeof extra === "object" ? (extra as Record<string, unknown>) : {}).filter(([k]) => k !== "LR no"));
+export function TripActions({ trip, raw, billed, vehicles, onPrint, onGone }: { trip: TripRow; raw: unknown; billed: boolean; vehicles: ReadonlyArray<{ id: string; number: string }>; onPrint: () => void; onGone: () => void }) {
+  const w = useWork(); const { sheet, show, close } = useSheet<"edit" | "off" | "hire">(); const hire = hireDue(raw);
   const owner = String((raw as { hire?: { owner?: unknown } } | null)?.hire?.owner ?? "");
   async function remove(): Promise<string | null> {
     if (billed) return word(w.lang, "tripBilled");
@@ -95,20 +101,10 @@ export function TripActions({ trip, raw, billed, onGone }: { trip: TripRow; raw:
   return (
     <>
       {hire > 0 ? <button type="button" onClick={() => show("hire")} className={button}>{word(w.lang, "payHire")}</button> : null}
+      <button type="button" onClick={onPrint} className={button}><Printer aria-hidden="true" className="size-4 text-muted" />PDF</button>
       <button type="button" onClick={() => show("edit")} className={button}><Pencil aria-hidden="true" className="size-4 text-muted" />{word(w.lang, "edit")}</button>
       <button type="button" onClick={() => show("off")} aria-label={word(w.lang, "delTrip")} className={`${button} !px-3 text-muted`}><Trash2 aria-hidden="true" className="size-4" /></button>
-      {sheet === "edit" ? <Sheet title={`${word(w.lang, "editTrip")} ${trip.number}`} onClose={close}><ActionForm onDone={close} start={{ date: trip.date, from: trip.from, to: trip.to, material: trip.material, quantity: trip.quantity, unit: trip.unit || "ton", rate: trip.rate, freight: trip.freight, rst: trip.rst, challan: trip.challan }}
-        fields={[{ k: "from", label: word(w.lang, "tFrom") }, { k: "to", label: word(w.lang, "tTo") }, { k: "date", label: word(w.lang, "date"), type: "date" }, { k: "material", label: word(w.lang, "material"), optional: true }, { k: "quantity", label: word(w.lang, "qty"), optional: true }, { k: "unit", label: word(w.lang, "unit"), type: "select", options: [...new Set([...UNITS, trip.unit || "ton"])].map((u) => [u, u] as const) }, { k: "rate", label: word(w.lang, "rate"), type: "money", optional: true }, { k: "freight", label: word(w.lang, "freightRs"), type: "money", optional: true }, { k: "rst", label: word(w.lang, "rst"), optional: true }, { k: "challan", label: word(w.lang, "challanNo"), optional: true }]}
-        below={() => t("Money already written for this trip is corrected in its entry, below.", "Is trip ka likha paisa neeche uski entry mein badlo.", "इस ट्रिप का लिखा पैसा नीचे उसकी एंट्री में बदलें।")}
-        onSave={async (v) => {
-          if ((v.freight ?? "").trim() && rupeesToPaise(v.freight ?? "") === null) return word(w.lang, "pFreight");
-          return (await w.change("trips.json", (f) => withRecord(f, "trips", trip.id, (r) => {
-            const next: Record<string, unknown> = { ...r, date: v.date, from: (v.from ?? "").trim(), to: (v.to ?? "").trim(), material: (v.material ?? "").trim(), quantity: (v.quantity ?? "").trim(), unit: v.unit, rate: (v.rate ?? "").replace(/,/g, "").trim(), freight: (v.freight ?? "").replace(/,/g, "").trim() };
-            for (const k of ["rst", "challan"] as const) { const x = (v[k] ?? "").trim(); if (x) next[k] = x; else delete next[k]; }
-            if (next.quantity !== r.quantity) { delete next.gross; delete next.tare; }
-            return next;
-          }))) ? null : word(w.lang, "failed");
-        }} /></Sheet> : null}
+      {sheet === "edit" ? <Sheet title={`${word(w.lang, "editTrip")} ${trip.number}`} onClose={close} wide><TripForm trip={trip} extra={ownOf((raw as { extra?: unknown } | null)?.extra)} billed={billed} vehicles={vehicles} onDone={close} /></Sheet> : null}
       {sheet === "off" ? <Sheet title={trip.number} onClose={close}><Confirm text={word(w.lang, "delTripSure")} label={word(w.lang, "delTrip")} onYes={remove} onDone={() => { close(); onGone(); }} /></Sheet> : null}
       {sheet === "hire" ? <Sheet title={word(w.lang, "payHire")} onClose={close}><ActionForm onDone={close} fields={[{ k: "account", label: word(w.lang, "account"), type: "account", wide: true }]} below={() => `${owner ? `${owner}: ` : ""}${rs(hire)}`} onSave={async (v) => {
         const tags = ["book:shop", ...(trip.vehicleId ? [`veh:${trip.vehicleId}`] : []), ...(trip.customerId ? [`cust:${trip.customerId}`] : []), `trip:${trip.id}`];

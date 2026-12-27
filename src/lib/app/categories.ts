@@ -5,16 +5,20 @@
  * list from the server. A category a person made on the phone has an id of
  * its own; it shows as "Other" here. Pure; tested in overview.test.ts.
  */
+import { APP_EXPENSE, APP_HINDI, APP_INCOME } from "./appCategories.ts";
 import type { PackId } from "./profiles.ts";
 
 export type Flow = "income" | "expense";
 export const categoryId = (kind: Flow, name: string): string => `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-const HOME_OUT = ["Groceries", "Food & Dining", "Home / Rent", "Utilities / Electricity", "Utilities / Mobile recharge", "Health / Medicine", "Education / Tuition & fees", "Transport / Fuel", "Shopping / Clothing", "Financial / Loan EMI", "Other Expense"];
-const HOME_IN = ["Salary", "Family", "Rental income", "Investments / Interest", "Gifts", "Other Income"];
+/** Kinds of spending and earning that belong to a trade; everything else on the app's list is offered at home. */
+const TRADE = new Set(["Shop expenses", "Vehicle", "Dairy", "Construction", "Farming", "Shop", "Trips", "Business"]);
+const rootOf = (name: string) => name.split(" / ")[0] ?? name;
+const HOME_OUT = APP_EXPENSE.filter((n) => !TRADE.has(rootOf(n)));
+const HOME_IN = APP_INCOME.filter((n) => !TRADE.has(rootOf(n)));
 const SHOP_OUT = ["Shop expenses / Stock purchase", "Shop expenses / Shop rent", "Shop expenses / Staff salary", "Shop expenses / Electricity", "Shop expenses / Goods transport", "Shop expenses / Packaging", "Shop expenses / Repairs", "Financial / Loan EMI", "Other Expense"];
 const SHOP_IN = ["Shop / Counter sales", "Shop / UPI sales", "Business / Commission", "Other Income"];
-const ROAD_OUT = ["Vehicle / Diesel & fuel", "Vehicle / Toll", "Vehicle / Driver pay", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Repair & service", "Vehicle / Tyres", "Vehicle / EMI", "Vehicle / Insurance & road tax", "Vehicle / Permit & challan", "Other Expense"];
+const ROAD_OUT = ["Vehicle / Diesel & fuel", "Shop expenses / Stock purchase", "Vehicle / Toll", "Vehicle / Driver pay", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Repair & service", "Vehicle / Tyres", "Vehicle / EMI", "Vehicle / Insurance & road tax", "Vehicle / Permit & challan", "Vehicle / Truck hire", "Other Expense"];
 const WORK_IN = ["Business / Sales", "Business / Commission", "Other Income"];
 
 const OUT: Partial<Record<PackId, readonly string[]>> = {
@@ -52,11 +56,48 @@ const HINDI: Record<string, string> = {
   Freight: "भाड़ा", "Advance received": "एडवांस मिला", "Balance received": "बाकी मिला", "Passenger fares": "सवारी", "Delivery earnings": "डिलीवरी", "Milk sales": "दूध की बिक्री", "Ghee, paneer & curd": "घी, पनीर, दही", "Running bill": "रनिंग बिल", "Advance from client": "क्लाइंट का एडवांस",
   "Crop sale": "फ़सल की बिक्री", "Government support": "सरकारी मदद", "Straw & by-products": "भूसा", Project: "प्रोजेक्ट", Consulting: "सलाह",
 };
+/** What the app's short names are called where they read oddly alone. */
+const PLAIN: Record<string, string> = { "Stock purchase": "Material / stock bought" };
 const leaf = (name: string) => name.split(" / ").pop() ?? name;
-export const categoryLabel = (name: string, hindi: boolean): string => (hindi ? HINDI[leaf(name)] ?? leaf(name) : leaf(name));
+export const categoryLabel = (name: string, hindi: boolean): string => (hindi ? HINDI[leaf(name)] ?? APP_HINDI[leaf(name)] ?? leaf(name) : PLAIN[leaf(name)] ?? leaf(name));
 /** Every name above, for the test that each one can be said in Hindi. */
-export const ALL_NAMES: readonly string[] = [...new Set([...HOME_OUT, ...HOME_IN, ...SHOP_OUT, ...SHOP_IN, ...WORK_IN, ...Object.values(OUT).flat(), ...Object.values(IN).flat()])];
+export const ALL_NAMES: readonly string[] = [...new Set([...HOME_OUT, ...HOME_IN, ...SHOP_OUT, ...SHOP_IN, ...WORK_IN, ...Object.values(OUT).flat(), ...Object.values(IN).flat(), ...APP_EXPENSE, ...APP_INCOME])];
 const BY_ID = new Map(ALL_NAMES.map((n) => [n, n] as const).flatMap(([n]) => [[categoryId("expense", n), n], [categoryId("income", n), n]] as Array<[string, string]>));
+
+/** S113: the categories the person made, on the phone or here. Read once with everything else; an id then has its name on every page. */
+export interface OwnCategory { id: string; name: string; kind: Flow }
+let own: OwnCategory[] = [];
+export function learnCategories(rows: unknown): void {
+  own = (Array.isArray(rows) ? (rows as Array<Record<string, unknown> | null>) : []).filter((r): r is Record<string, unknown> => Boolean(r) && typeof r?.id === "string" && typeof r.name === "string" && (r.kind === "income" || r.kind === "expense") && r.isActive !== false)
+    .map((r) => ({ id: String(r.id), name: String(r.name), kind: r.kind as Flow }));
+  for (const c of own) BY_ID.set(c.id, c.name);
+}
+export const addOwnCategory = (c: OwnCategory): void => { own = [...own.filter((x) => x.id !== c.id), c]; BY_ID.set(c.id, c.name); };
+
+export interface CategoryGroup { name: string; items: Array<{ id: string; name: string }> }
+/**
+ * What the form offers. A trade's list is short and comes as it is, with the person's own beside it; at home the
+ * app's whole list comes in its groups. A category made with no group is offered in both.
+ */
+export function categoryGroups(packId: PackId, kind: Flow): CategoryGroup[] {
+  const home = HOME.includes(packId); const names = categoriesFor(packId, kind).filter((n) => !n.startsWith("Other "));
+  const roots = new Set(names.map(rootOf)); const known = new Set(names.map((n) => categoryId(kind, n)));
+  const mine = own.filter((c) => c.kind === kind && !known.has(c.id) && !names.some((n) => n.toLowerCase() === c.name.toLowerCase()) && !ALL_NAMES.includes(c.name) && (c.name.includes(" / ") ? (home ? !TRADE.has(rootOf(c.name)) : roots.has(rootOf(c.name))) : true)).map((c) => ({ id: c.id, name: c.name }));
+  const items = names.map((n) => ({ id: categoryId(kind, n), name: n }));
+  const groups = home ? [...new Set(names.map(rootOf))].map((g) => ({ name: g, items: items.filter((x) => rootOf(x.name) === g) })) : [{ name: "", items }];
+  return mine.length > 0 ? [{ name: "own", items: mine }, ...groups] : groups;
+}
+
+/** A name typed by the person, as the app's createCategory keeps it: under the trade's own group, or by itself at home. Null when it cannot be one. */
+export function newCategory(typed: string, packId: PackId, kind: Flow, random: string): { id: string; name: string; existing: boolean } | null {
+  const clean = typed.replace(/\s+/g, " ").trim();
+  if (clean.length === 0 || clean.length > 30 || clean.includes("/")) return null;
+  const home = HOME.includes(packId); const root = home ? "" : rootOf(categoriesFor(packId, kind)[0] ?? "");
+  const same = categoryGroups(packId, kind).flatMap((g) => g.items).find((x) => leaf(x.name).toLowerCase() === clean.toLowerCase());
+  if (same) return { ...same, existing: true };
+  const name = root ? `${root} / ${clean}` : clean;
+  return { id: `${kind}-u-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "category"}-${random}`, name, existing: false };
+}
 
 /** The name behind an id: a known one, else the id read as words, else null (one the person made). */
 export function categoryName(id: string | null | undefined): string | null {

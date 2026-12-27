@@ -20,6 +20,13 @@ const paise = (e: OEntry) => Math.max(0, Math.round(Number(e.amount) || 0));
 const INFLOW = new Set(["income", "borrow", "lend_repayment"]);
 const OUTFLOW = new Set(["expense", "lend", "borrow_repayment", "investment"]);
 const CREDIT = new Set(["lend", "borrow", "lend_repayment", "borrow_repayment"]);
+/** S112: a vehicle's money by the app's rule. Work on udhaar is earned the day it is done, so the party's payment later is not earned again. */
+export function vehicleMoney(entries: readonly BookEntry[], id: string): LabelMoney & { earnedPaise: number; profitPaise: number } {
+  const m = labelMoney(entries.filter((e) => e.type !== "lend_repayment" || tagsOf(e.tags).some((t) => t.startsWith("staff:"))), `veh:${id}`);
+  const all = labelMoney(entries, `veh:${id}`);
+  return { ...m, rows: all.rows, earnedPaise: m.inPaise + m.creditPaise, profitPaise: m.inPaise + m.creditPaise - m.outPaise };
+}
+
 export interface LabelMoney { inPaise: number; creditPaise: number; outPaise: number; rows: BookEntry[] }
 /** Everything written on one label, newest first as the entries are. */
 export function labelMoney(entries: readonly BookEntry[], tag: string): LabelMoney {

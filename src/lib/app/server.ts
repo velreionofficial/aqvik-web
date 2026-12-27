@@ -44,6 +44,9 @@ const ALLOWED: Array<[string, RegExp]> = [
   // S111: a new account, its name put right, and a person's name, phone or kind. A balance is never sent: only entries move it.
   ["POST", /^accounts$/],
   ["PATCH", /^accounts\/[0-9a-f-]{36}$/],
+  // S113: the person's own categories, read and added.
+  ["GET", /^categories$/],
+  ["POST", /^categories$/],
   ["PATCH", /^merchant-khata\/parties\/[0-9a-f-]{36}$/],
   ["GET", /^merchant-khata\/parties$/],
   ["POST", /^merchant-khata\/parties$/],

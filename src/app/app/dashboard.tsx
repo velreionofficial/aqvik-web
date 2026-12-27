@@ -8,8 +8,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { billHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
-import { buildBill, buildTrip, lineFromTrip, linePaise, pushBody, tripProblem, tripsToBill, type BillLineInput, type PlannedEntry, type TripInput, type TripRecord } from "@/lib/app/business";
+import { billHtml, tripHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
+import { buildBill, lineFromTrip, linePaise, pushBody, tripsToBill, type BillLineInput, type PlannedEntry, type TripRecord } from "@/lib/app/business";
 import {
   accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, netInProfile, partyInProfile, partyUse,
   profileName, rupeesToPaise, tagsFor, type Profile, type PackId } from "@/lib/app/profiles";
@@ -17,10 +17,12 @@ import { dayOf, lastMonths, monthName } from "@/lib/app/report";
 import { billsOf, businessOf, photoIndexOf, records, rows as safeRows, text, textMap, type SafeBill } from "@/lib/app/safe";
 import { ALL_TABS, tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
 import type { EntryEvent } from "@/lib/app/overview";
-import { bookHtml } from "@/lib/app/books";
+import { bookHtml, tagValue } from "@/lib/app/books";
+import { addOwnCategory, learnCategories, newCategory, type Flow } from "@/lib/app/categories";
 import { parseBookings as allBookings } from "@/lib/app/core/booking";
+import { activeContractFor as runningFor, billedMonths, contractTags, dueRentsOf, parseContracts } from "@/lib/app/core/contract";
 import { parseCrops as allCrops } from "@/lib/app/core/crops";
-import { newItem, removeItem, timeOf, withBusiness, type PushItem } from "@/lib/app/writes";
+import { newItem, removeItem, timeOf, withBusiness, type PushItem, type WEntry } from "@/lib/app/writes";
 import { parseVehicles, withVehicle, type VehicleDraft } from "@/lib/app/vehicles";
 import { dayWord, langFrom, tabWord, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
 import { EntryDialog, field, type EntrySource, type EntryStart } from "./entry";
@@ -29,14 +31,19 @@ import { EntriesPage, Heading, HomePage, LookContext, Open, Panel, PeoplePage, t
 import { accountRows, ReportsPage } from "./reports";
 import { PersonPage } from "./person";
 import { AddBusiness, BillActions, EditBill, EditPerson, TransferButton, TripActions } from "./changes";
-import { AccountsPage, EditButton, StaffActions, StaffPanel, type AccountApi } from "./money";
+import { AccountsPage, EditButton, type AccountApi } from "./money";
+import { StaffActions, StaffFacts, StaffPanel } from "./staff";
+import { readTerms } from "@/lib/app/staffTags";
 import { CropActions, CropsPage, FeesPage, MilkPage } from "./registers";
+import { contractRows, MonthlyPanel } from "./monthly";
 import { BookingActions, BookingsPage, parseSites as allSites, PattisPage, SiteActions, SitesPage } from "./registers2";
+import { fromRows, OwnLines, toRows, type OwnRow } from "./pieces";
 import { Opening, Shell } from "./shell";
+import { TripForm } from "./trips";
 import { PurchasesPage, StockPage } from "./stock";
-import { Sheet, WorkContext, type PartyKind, type StaffRow, type Work } from "./work";
+import { hasAllSince, Sheet, WorkContext, type PartyKind, type StaffRow, type Work } from "./work";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
-import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
+import { monthPay, parseMarks } from "@/lib/app/attendance";
 import { readPurchases } from "@/lib/app/purchases";
 import { godownView, hasGodowns, qtyText } from "@/lib/app/godowns";
 import { depositBy, parseSettings, PF_ESI_FILE, sheet } from "@/lib/app/pfEsi";
@@ -169,13 +176,16 @@ export function Dashboard() {
       // "lean": the month registers of bills come named but without their bodies (a busy shop's
       // are megabytes); the GST card reads a month when it is opened. An older API ignores this.
       const d = await api<Doc[]>("profile-docs", { query: { lean: "1" } });
-      const [a, e, p] = await Promise.all([
+      const [a, e, p, c] = await Promise.all([
         api<Account[]>("accounts"),
         api<Entry[]>("financial-events", { query: { limit: String(ENTRY_LIMIT) } }),
         api<Party[]>("merchant-khata/parties"),
+        // Only names: without them an entry says "Other", so a refusal here does not stop the page.
+        api<unknown>("categories").catch((err) => { if (err instanceof SignedOut) throw err; return null; }),
       ]);
       // A refused call is said, never shown as an empty business.
       if ([d, a, e, p].some((r) => r.status >= 300)) { setError("load"); return; }
+      if (c && c.status < 300) learnCategories(c.data);
       setDocs(Array.isArray(d.data) ? d.data : []);
       setAccounts(Array.isArray(a.data) ? a.data : []);
       setEntries(Array.isArray(e.data) ? e.data : []);
@@ -208,10 +218,15 @@ export function Dashboard() {
   const tripsDoc = doc(folder, "trips.json");
   const billsDoc = doc(folder, "supply-bills.json");
   const vehicles = parseVehicles(listOf("vehicles.json"));
+  const contracts = parseContracts(listOf("contracts.json"));
   // Someone taken off the staff list is kept in the file, so their khata never turns up among the customers.
   const everStaff = records(listOf("staff.json")).filter((x) => typeof x.id === "string");
-  const staff = safeRows(everStaff.filter((x) => x.removed !== true), ["name", "phone", "role", "vehicleId", "salary"]);
-  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId"]);
+  const terms = new Map(everStaff.map((x) => [text(x.id), readTerms(x)]));
+  const staff: StaffRow[] = safeRows(everStaff.filter((x) => x.removed !== true), ["name", "phone", "role", "vehicleId", "salary"]).map((x) => ({ ...x, ...(terms.get(x.id) ?? readTerms(null)) }));
+  const extras = new Map(records(listOf("trips.json", "trips")).map((x) => [text(x.id), textMap(x.extra)]));
+  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId"]).map((x) => ({ ...x, extra: extras.get(x.id) ?? {} }));
+  /** Trips whose freight is in the books already: on a bill it would be asked for twice. */
+  const paidTrips = new Set(entries.filter((e) => (e.type === "income" || (e.type === "lend" && !e.accountId)) && tagValue(e.tags, "trip:")).map((e) => tagValue(e.tags, "trip:") ?? ""));
   const bills = billsOf(listOf("supply-bills.json", "bills"));
   // Photos: which entry has which photo files (the app's photos.json in this profile's folder).
   const photoIndex = photoIndexOf(doc(folder, "photos.json")?.body);
@@ -306,8 +321,43 @@ export function Dashboard() {
       return res.status < 300 && !(res.data?.results ?? []).some((x) => x.status === "rejected");
     } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
   }
+  /** For what must exist once: walks the ids until one is taken, or the entry is found to be there already. */
+  const addOnce: Work["addOnce"] = async (p, day, idOf, isThere) => {
+    const now = new Date().toISOString();
+    try {
+      for (let n = 0; n < 6; n += 1) {
+        const id = await idOf(n);
+        const res = await api<{ results?: Array<{ status?: string }> }>("sync/push", { method: "POST", body: { deviceId: "aqvik-web", items: [newItem(p, { profile: active, id, at: timeOf(day, today, now), now })] } });
+        const status = res.data?.results?.[0]?.status;
+        if (res.status >= 300 || status === "rejected") return false;
+        if (status !== "replayed") return true;
+        // Seen before: either it is there (the phone added it first), or it was deleted since and the next id is due.
+        const fresh = await api<Entry[]>("financial-events", { query: { limit: String(ENTRY_LIMIT) } });
+        if (fresh.status >= 300 || !Array.isArray(fresh.data)) return false;
+        if (fresh.data.some((e) => e.id === id || isThere(e as WEntry))) return true;
+      }
+      return false;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
+  };
+  /** S113: a kind of spending in the person's own words, kept in the account so the phone has it too. */
+  async function addCategory(typed: string, packId: PackId, kind: Flow): Promise<string | null> {
+    const made = newCategory(typed, packId, kind, Math.random().toString(36).slice(2, 8));
+    if (!made) return null;
+    if (made.existing) return made.id;
+    try {
+      const res = await api<{ id?: string }>("categories", { method: "POST", body: { id: made.id, name: made.name, kind, icon: "tag", color: kind === "income" ? "#22C55E" : "#EF4444" } });
+      if (res.status === 409) {
+        // Made on the phone since this page was opened.
+        const all = await api<Array<{ id: string; name: string; kind: string }>>("categories"); learnCategories(all.data);
+        return (Array.isArray(all.data) ? all.data : []).find((x) => x.kind === kind && x.name.toLowerCase() === made.name.toLowerCase())?.id ?? null;
+      }
+      if (res.status >= 300) return null;
+      addOwnCategory({ id: made.id, name: made.name, kind }); return made.id;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return null; } throw err; }
+  }
   const work: Work = {
-    lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff: staff as StaffRow[], staffIds, entries: myEntries, partial, businessName: ownName,
+    addOnce, addCategory,
+    lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff, staffIds, vehicles, entries: myEntries, partial, businessName: ownName,
     file: (name) => doc(folder, name)?.body, change: writeFile, push, addParty: addPerson, write: setWriting, reload: () => void load(), open, print: openPrint,
     add: async (p, day = today) => {
       // The same thing sent again after a lost answer carries the same id, so it is one entry and not two.
@@ -346,6 +396,9 @@ export function Dashboard() {
   const saveVehicle = (d: VehicleDraft, editing: string | null) => changeFile("vehicles.json", (f) => withVehicle(f, d, editing).next);
   const saveTripStatus = (id: string, status: "open" | "closed") => changeFile("trips.json", (f) => ({ ...((f as object) ?? {}), trips: fileList(f, "trips").map((t) => ((t as { id?: unknown } | null)?.id === id ? { ...(t as object), status } : t)) }));
 
+  /** Who runs a truck: the drivers and helpers whose truck it is. */
+  const crewFor = (id: string) => staff.filter((x) => x.vehicleId === id).map((x) => ({ id: x.id, name: x.name }));
+
   /** The record named in the address, or null: then the page itself is shown. */
   function detail() {
     if (!kind || !openId) return null;
@@ -354,18 +407,18 @@ export function Dashboard() {
     const w = (k: WordKey) => word(lang, k);
     const one = <T extends { id: string }>(list: readonly T[]) => list.find((x) => x.id === openId);
     if (kind === "person") {
-      const person = one(partiesHere); const member = (staff as StaffRow[]).find((x) => x.id === openId);
+      const person = one(partiesHere); const member = staff.find((x) => x.id === openId);
       return person ? (
         <PersonPage key={key} lang={lang} person={person} entries={myEntries} trips={trips.filter((t) => t.customerId === person.id || t.driverId === person.id)} bills={bills.filter((b) => b.customerId === person.id)}
           business={business} businessName={ownName} partial={partial} onBack={goBack} onEntry={setWriting}
           onBill={tabs.includes("Bills") && person.partyType !== "supplier" && !staffIds.has(person.id) ? () => openTab("Bills", person.id) : null} onPrint={openPrint} billPage={(b) => billHtml(b, business)}
-          edit={staffIds.has(person.id) ? null : <EditPerson person={person} onSave={saveParty} />} billActions={billActions} staff={member ? <StaffActions staff={member} /> : null} />
+          facts={member ? <StaffFacts staff={member} /> : null} edit={staffIds.has(person.id) ? null : <EditPerson person={person} onSave={saveParty} />} billActions={billActions} staff={member ? <StaffActions staff={member} /> : tabs.includes("Vehicles") && person.partyType !== "supplier" && !staffIds.has(person.id) && vehicles.length > 0 ? <MonthlyPanel customer={person} vehicles={vehicles} /> : null} isStaff={member !== undefined} />
       ) : null;
     }
-    if (kind === "vehicle") { const v = one(vehicles); return v ? <VehiclePage key={key} lang={lang} vehicle={v} entries={myEntries} trips={trips} today={today} onBack={goBack} onEntry={setWriting} onSave={saveVehicle} /> : null; }
+    if (kind === "vehicle") { const v = one(vehicles); return v ? <VehiclePage key={key} lang={lang} vehicle={v} crew={crewFor(v.id)} entries={myEntries} trips={trips} today={today} onBack={goBack} onEntry={setWriting} onSave={saveVehicle} monthlyTags={(() => { const c = runningFor(contracts, v.id); return c ? contractTags(c) : []; })()}><MonthlyPanel vehicleId={v.id} vehicles={vehicles} /></VehiclePage> : null; }
     if (kind === "trip") {
       const t = one(trips);
-      return t ? <TripPage key={key} lang={lang} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} entries={myEntries} vehicle={t.vehicleId ? truck(t.vehicleId) : ""} driver={nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || ""} onBack={goBack} onEntry={setWriting} onStatus={(status) => saveTripStatus(t.id, status)} actions={<TripActions trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} billed={bills.some((b) => b.status !== "cancelled" && b.lines.some((l) => (l as { tripId?: string }).tripId === t.id))} onGone={() => go({ tab: "Trips" })} />} /> : null;
+      return t ? <TripPage key={key} lang={lang} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} entries={myEntries} vehicle={t.vehicleId ? truck(t.vehicleId) : ""} driver={nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || ""} onBack={goBack} driverId={staff.some((x) => x.id === t.driverId) ? t.driverId : ""} onEntry={setWriting} onStatus={(status) => saveTripStatus(t.id, status)} actions={<TripActions vehicles={vehicles} onPrint={() => openPrint(tripHtml({ ...t, customer: t.customerName, vehicle: t.vehicleId ? truck(t.vehicleId) : "", driver: nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || "", freightPaise: rupeesToPaise(t.freight) ?? 0 }, business))} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} billed={bills.some((b) => b.status !== "cancelled" && b.lines.some((l) => (l as { tripId?: string }).tripId === t.id))} onGone={() => go({ tab: "Trips" })} />} /> : null;
     }
     if (kind === "account") {
       const a = one(myAccounts);
@@ -389,7 +442,9 @@ export function Dashboard() {
     return j ? label(j.title, [j.number, j.customerName].filter(Boolean).join(" · "), `job:${j.id}`, [["customer", j.customerName ? <Open kind="person" id={j.customerId}>{j.customerName}</Open> : ""], ["phone", j.phone], ["date", dayWord(lang, j.date)], ["note", j.details]]) : null;
   }
   const record = detail();
-  const source: EntrySource = { lang, profile: active, accounts: myAccounts, parties: partiesHere.filter((p) => !staffIds.has(p.id)), today, send: sendEntry, addPerson, onDone: () => void load() };
+  const source: EntrySource = { lang, profile: active, accounts: myAccounts, parties: partiesHere.filter((p) => !staffIds.has(p.id)), today,
+    vehicles: isBusiness(active) && tabs.includes("Vehicles") ? vehicles : [], staff: isBusiness(active) ? staff : [], costTags: (id) => { const c = runningFor(contracts, id); return c ? contractTags(c) : [`veh:${id}`]; },
+    send: sendEntry, addPerson, addCategory, onDone: () => void load() };
   const title = tabWord(lang, shown, { business: isBusiness(active), packId: active.packId });
 
   return (
@@ -410,7 +465,7 @@ export function Dashboard() {
       ) : shown === "Customers" ? (
         <PeoplePage key={active.id} lang={lang} title={title} profile={active} parties={partiesHere.filter((p) => !staffIds.has(p.id))} businessName={ownName} onEntry={setWriting} onPerson={openPerson} addPerson={addPerson} onDone={() => void load()} />
       ) : shown === "Vehicles" ? (
-        <VehiclesPage key={active.id} lang={lang} title={title} vehicles={vehicles} entries={myEntries} trips={trips} today={today} onOpen={(id) => open("vehicle", id)} onSave={saveVehicle} />
+        <VehiclesPage key={active.id} crew={crewFor} lang={lang} title={title} vehicles={vehicles} entries={myEntries} trips={trips} today={today} onOpen={(id) => open("vehicle", id)} onSave={saveVehicle} monthly={(id) => ({ who: runningFor(contracts, id)?.customerName ?? "", left: contracts.filter((x) => x.vehicleId === id).reduce((n, x) => n + dueRentsOf(x, billedMonths(contractRows(myEntries), x.id), today).filter((d) => hasAllSince(work, `${d.month}-01`)).length, 0) })} />
       ) : shown === "Accounts" ? <AccountsPage key={active.id} title={title} api={accountApi} />
         : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
         : shown === "Bookings" ? <BookingsPage key={active.id} title={title} /> : shown === "Pattis" ? <PattisPage key={active.id} title={title} /> : shown === "Sites" ? <SitesPage key={active.id} title={title} />
@@ -418,9 +473,7 @@ export function Dashboard() {
 
       {shown === "Trips" ? (
         <div className="grid gap-6">
-        <AddTrip key={active.id} lang={lang} profile={active} vehicles={vehicles} customers={myParties.filter((p) => !staffIds.has(p.id))} accounts={myAccounts}
-          drivers={staff.filter((p) => p.role !== "khalasi")}
-          file={tripsDoc?.body} rev={tripsDoc?.rev ?? 0} folder={folder} onDone={load} />
+        <Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel>
         <Panel title={`${word(lang, "trips")} (${trips.length})`}>
           {trips.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noTrips")}</p> : <TripList lang={lang} trips={trips.slice().sort((x, y) => y.date.localeCompare(x.date) || y.number.localeCompare(x.number)).slice(0, 300)} />}
         </Panel>
@@ -430,7 +483,7 @@ export function Dashboard() {
       {shown === "Bills" ? (
         <div className="grid gap-6">
         <AddBill key={`${active.id}-${billFor}`} lang={lang} start={billFor} profile={active} customers={myParties.filter((p) => !staffIds.has(p.id))} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
-          trips={trips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billHtml(b, business))} />
+          trips={trips} paid={paidTrips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billHtml(b, business))} />
         <Panel title={`${word(lang, "supplyBills")} (${bills.length})`}>
           {bills.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noBills")}</p> : <ul>
             {bills.slice().reverse().map((b) => (
@@ -466,8 +519,6 @@ export function Dashboard() {
       {shown === "Attendance" ? (
         <div className="grid gap-6 [&>*]:min-w-0">
           <StaffPanel />
-          <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
-            staff={staff} onDone={load} />
           <PfEsiCard staff={staff} marksFile={doc(folder, "attendance.json")?.body}
             settingsFile={doc(folder, PF_ESI_FILE)?.body} businessName={business.tradeName || business.legalName || profileName(active)} />
         </div>
@@ -584,64 +635,6 @@ const fileList = (file: unknown, key: string): unknown[] => {
   return Array.isArray(v) ? v : [];
 };
 
-function AddTrip({ lang, profile, vehicles, customers, accounts, drivers, file, rev, folder, onDone }: {
-  lang: Lang; profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; drivers: Array<{ id: string; name: string }>; file: unknown; rev: number; folder: string; onDone: () => void;
-}) {
-  const blank: TripInput = { date: localToday(), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "", driverId: "", advance: "" };
-  const [t, setT] = useState<TripInput>(blank);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<TripInput>) => setT({ ...t, ...patch });
-  const [ok, setOk] = useState(false);
-  const w = (k: WordKey) => word(lang, k);
-  const problems = { route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver" } as const;
-  // Quantity x rate is the freight, until another is typed.
-  const work = (patch: Partial<TripInput>) => { const n = { ...t, ...patch }; const p = linePaise({ quantity: n.quantity, rate: n.rate } as BillLineInput); set(p ? { ...patch, freight: String(p / 100) } : patch); };
-  async function save() {
-    const p = tripProblem(t);
-    if (p) { setOk(false); setMsg(w(problems[p])); return; }
-    setBusy(true); setMsg(null);
-    try {
-      const saved = await saveFresh(folder, "trips.json", file, rev, (f) => {
-        const built = buildTrip(t, fileSeq(f), profile);
-        return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, trips: [...fileList(f, "trips"), built.trip] }, result: built };
-      });
-      if (!saved) { setOk(false); setMsg(w("failed")); return; }
-      const { trip, entries } = saved;
-      const sent = await pushEntries(entries).catch(() => false);
-      setT(blank);
-      setOk(sent);
-      setMsg(`${String(trip.number)}: ${w(sent ? "saved" : "tripHalf")}`);
-      onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-  const label = "grid min-w-0 gap-1.5 text-sm text-muted";
-  return (
-    <Panel title={w("newTrip")}>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <label className={label}>{w("date")}<input type="date" value={t.date} onChange={(e) => { if (e.target.value) set({ date: e.target.value }); }} className={field} /></label>
-        <label className={label}>{w("vehicle")}<select value={t.vehicleId} onChange={(e) => set({ vehicleId: e.target.value })} className={field}><option value="">{w("none")}</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.number ?? v.id}</option>)}</select></label>
-        <label className={label}>{w("tFrom")}<input value={t.from} onChange={(e) => set({ from: e.target.value })} maxLength={60} className={field} /></label>
-        <label className={label}>{w("tTo")}<input value={t.to} onChange={(e) => set({ to: e.target.value })} maxLength={60} className={field} /></label>
-        <label className={`${label} col-span-2`}>{w("customer")}<select value={t.customerId} onChange={(e) => { const c = customers.find((x) => x.id === e.target.value); set({ customerId: e.target.value, customerName: c?.name ?? "" }); }} className={field}><option value="">{w("chooseCustomer")}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label className={label}>{w("material")}<input value={t.material} onChange={(e) => set({ material: e.target.value })} maxLength={40} className={field} /></label>
-        <label className={label}>{w("rst")}<input value={t.rst} onChange={(e) => set({ rst: e.target.value })} maxLength={20} className={field} /></label>
-        <label className={label}>{w("qty")}<input value={t.quantity} onChange={(e) => work({ quantity: e.target.value })} inputMode="decimal" className={field} /></label>
-        <label className={label}>{w("unit")}<select value={t.unit} onChange={(e) => set({ unit: e.target.value })} className={field}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></label>
-        <label className={label}>{w("rate")}<input value={t.rate} onChange={(e) => work({ rate: e.target.value })} inputMode="decimal" className={field} /></label>
-        <label className={label}>{w("freightRs")}<input value={t.freight} onChange={(e) => set({ freight: e.target.value })} inputMode="decimal" className={field} /></label>
-        <label className={label}>{w("freightHow")}<select value={t.freightMode} onChange={(e) => set({ freightMode: e.target.value as TripInput["freightMode"] })} className={field}><option value="credit">{w("fCredit")}</option><option value="received">{w("fNow")}</option><option value="later">{w("fLater")}</option></select></label>
-        <label className={label}>{w("driver")}<select value={t.driverId} onChange={(e) => set(e.target.value ? { driverId: e.target.value } : { driverId: "", advance: "" })} className={field}><option value="">{w("none")}</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-        {t.driverId ? <label className={label}>{w("advance")}<input value={t.advance} onChange={(e) => set({ advance: e.target.value })} inputMode="decimal" className={field} /></label> : null}
-        {t.freightMode === "received" || (rupeesToPaise(t.advance) ?? 0) > 0 ? <label className={label}>{w("account")}<select value={t.accountId} onChange={(e) => set({ accountId: e.target.value })} className={field}><option value="">{w("chooseAccount")}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label> : null}
-      </div>
-      {msg ? <p role={ok ? "status" : "alert"} className={`mt-3 text-sm ${ok ? "text-emerald-400" : "text-red-400"}`}>{msg}</p> : null}
-      <button type="button" disabled={busy} onClick={() => void save()} className="mt-4 min-h-12 w-full rounded-xl bg-primary px-6 font-medium text-black hover:bg-primary-soft disabled:opacity-60 sm:w-auto">{busy ? w("saving") : w("saveTrip")}</button>
-    </Panel>
-  );
-}
-
 /** Opens a page to print or save as PDF. */
 function openPrint(html: string) {
   const w = window.open("", "_blank");
@@ -650,7 +643,8 @@ function openPrint(html: string) {
 
 const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
 /** S110: a card for each load with its names written out, in the page's language; a new customer can be added here. */
-function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, trips, vehicles, addPerson, onPrint }: {
+function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, trips, paid, vehicles, addPerson, onPrint }: {
+  paid: ReadonlySet<string>;
   lang: Lang; start: string; profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
   addPerson: EntrySource["addPerson"]; onPrint: (b: Bill) => void;
 }) {
@@ -665,11 +659,14 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
   const [lines, setLines] = useState<BillLineInput[]>([emptyLine]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [made, setMade] = useState<Bill | null>(null);
+  // The person's own lines while they are being typed, by load; a load taken away or brought in starts from what is on it.
+  const [own, setOwn] = useState<Record<number, OwnRow[]>>({});
   const [busy, setBusy] = useState(false);
   const total = lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
   const setLine = (i: number, patch: Partial<BillLineInput>) => { setMsg(null); setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l))); };
   const onBill = new Set(lines.map((l) => l.tripId).filter(Boolean));
-  const ready = customerId ? tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id)) : [];
+  const allReady = customerId ? tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id)) : [];
+  const ready = allReady.filter((t) => !paid.has(t.id));
   const numberOf = (id?: string) => vehicles.find((v) => v.id === id)?.number ?? "";
 
   async function save() {
@@ -692,7 +689,7 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
       });
       if (!saved) { setMsg({ ok: false, text: w("failed") }); return; }
       const ok = await pushEntries([saved.entry]).catch(() => false);
-      setLines([emptyLine]); setNotes(""); setName(""); setPhone(""); setCustomerId("");
+      setLines([emptyLine]); setOwn({}); setNotes(""); setName(""); setPhone(""); setCustomerId("");
       setMade(saved.bill);
       setMsg({ ok, text: `${saved.bill.number}: ${w(ok ? "billSaved" : "billHalf")}` });
       onDone();
@@ -714,24 +711,28 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
         </> : null}
       </div>
       {ready.length > 0 ? (
-        <button type="button" onClick={() => setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))])}
+        <button type="button" onClick={() => { setOwn({}); setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))]); }}
           className="mt-3 min-h-11 rounded-xl border border-primary px-4 text-sm text-primary">{w("bringTrips")} ({ready.length})</button>
       ) : null}
+      {allReady.length > ready.length ? <p className="mt-3 text-sm text-muted">{w("onKhata")}: {allReady.filter((t) => paid.has(t.id)).map((t) => t.number).join(", ")}</p> : null}
+      <p className="mt-3 text-sm text-muted">{w("noHint")}</p>
       <div className="mt-4 grid gap-3">
         {lines.map((l, i) => (
           <fieldset key={i} className="min-w-0 rounded-xl border border-hairline-strong p-3">
             <div className="mb-2 flex min-h-8 items-center justify-between gap-3 text-sm"><span className="text-muted">{w("load")} {i + 1}</span>
-              <span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(linePaise(l) ?? 0)}</b>{lines.length > 1 ? <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} className="min-h-9 text-xs text-muted hover:text-foreground">{w("removeLoad")}</button> : null}</span></div>
+              <span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(linePaise(l) ?? 0)}</b>{lines.length > 1 ? <button type="button" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setOwn({}); }} className="min-h-9 text-xs text-muted hover:text-foreground">{w("removeLoad")}</button> : null}</span></div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <label className={label}>{w("date")}<input type="date" value={l.date} onChange={(e) => setLine(i, { date: e.target.value })} className={field} /></label>
               <label className={label}>{w("truckNo")}<input value={l.vehicle} list="aqvik-trucks" onChange={(e) => setLine(i, { vehicle: e.target.value })} maxLength={20} className={field} /></label>
               <label className={label}>{w("rst")}<input value={l.rst} onChange={(e) => setLine(i, { rst: e.target.value })} maxLength={20} className={field} /></label>
+              <label className={label}>{w("challanNo")}<input value={l.challan ?? ""} onChange={(e) => setLine(i, { challan: e.target.value })} maxLength={20} className={field} /></label>
               <label className={label}>{w("place")}<input value={l.place} onChange={(e) => setLine(i, { place: e.target.value })} maxLength={40} className={field} /></label>
               <label className={label}>{w("material")}<input value={l.material} onChange={(e) => setLine(i, { material: e.target.value })} maxLength={40} className={field} /></label>
               <label className={label}>{w("qty")}<input value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} inputMode="decimal" className={field} /></label>
               <label className={label}>{w("unit")}<select value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={field}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></label>
               <label className={label}>{w("rate")}<input value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} inputMode="decimal" className={field} /></label>
             </div>
+            <div className="mt-3"><OwnLines lang={lang} rows={own[i] ?? toRows(l.extra)} onRows={(x) => { setOwn({ ...own, [i]: x }); setLine(i, { extra: fromRows(x) }); }} /></div>
           </fieldset>
         ))}
         <datalist id="aqvik-trucks">{vehicles.map((v) => (v.number ? <option key={v.id} value={v.number} /> : null))}</datalist>
@@ -1378,59 +1379,3 @@ ${g.interStateUnregistered.length > 0 ? `<h3>3.2 Other-State sales to unregister
 }
 
 /* ---- S61: staff attendance, marked here or in the app; the month's pay as it stands ---- */
-
-function Attendance({ folder, file, rev, staff, onDone }: {
-  folder: string; file: unknown; rev: number; staff: Array<{ id: string; name: string; role?: string; salary?: string }>; onDone: () => void;
-}) {
-  const today = localToday();
-  const [date, setDate] = useState(today);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const marks = parseMarks(file);
-  const month = date.slice(0, 7);
-  const MARK: Record<Mark, string> = { P: "Present", A: "Absent", H: "Half day" };
-
-  async function mark(id: string, m: Mark) {
-    setBusy(true); setMsg(null);
-    try {
-      const ok = await saveFresh(folder, "attendance.json", file, rev, (f) => ({ next: withMarkIn(f, id, date, m), result: true }));
-      setMsg(ok ? null : "Could not save."); onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <Card title="Attendance">
-      {staff.length === 0 ? <p className="text-sm text-muted">No staff yet. Add a driver or worker in the AQVIK app.</p> : (
-        <>
-          <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Day<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} className={input} /></label>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{date === today ? "Today" : date}</th><th className="text-right">Pay this month</th></tr></thead>
-              <tbody>
-                {staff.map((s) => {
-                  const current = marks[s.id]?.[date];
-                  const pay = monthPay(s.salary ?? "", marks[s.id], month, today);
-                  return (
-                    <tr key={s.id} className="border-t border-hairline">
-                      <td className="py-2"><Open kind="person" id={s.id}>{s.name}</Open></td>
-                      <td className="whitespace-nowrap">
-                        {(["P", "H", "A"] as Mark[]).map((m) => (
-                          <button key={m} disabled={busy} onClick={() => void mark(s.id, m)} title={MARK[m]}
-                            className={`mr-1 rounded-full border px-3 py-1 text-xs ${current === m ? "border-primary bg-primary text-black" : "border-hairline"}`}>{MARK[m]}</button>
-                        ))}
-                      </td>
-                      <td className="text-right">{pay.salaryPaise > 0 ? <>{formatRupees(pay.payablePaise)}<span className="block text-xs text-muted">{pay.paidDays} of {pay.days} days</span></> : <span className="text-muted">No salary set</span>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-xs text-muted">Unmarked days count as worked. Pay the salary from the app, where any advance is cut at the same time.</p>
-        </>
-      )}
-      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-    </Card>
-  );
-}

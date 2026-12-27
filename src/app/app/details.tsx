@@ -4,8 +4,9 @@
 import { useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, Pencil, Plus, Printer, TriangleAlert } from "lucide-react";
 
-import { accountBook, hireDue, labelMoney, periodDays, profitLoss, within, type BookEntry, type Period } from "@/lib/app/books";
-import { categoryId, categoryLabel } from "@/lib/app/categories";
+import { accountBook, hireDue, labelMoney, periodDays, profitLoss, vehicleMoney, within, type BookEntry, type Period } from "@/lib/app/books";
+import { ownLines } from "@/lib/app/pdfText";
+import { categoryId, categoryLabel, categoryName } from "@/lib/app/categories";
 import { formatRupees, rupeesToPaise } from "@/lib/app/profiles";
 import { emptyVehicle, papersDue, PAPERS, VEHICLE_FIELDS, VEHICLE_TYPES, vehicleProblem, WARN_DAYS, type Vehicle, type VehicleDraft } from "@/lib/app/vehicles";
 import { dayWord, paperWord, vehicleWord, word, type Lang, type WordKey } from "@/lib/app/words";
@@ -31,9 +32,9 @@ export function Figures({ list }: { list: Array<[label: string, value: string, t
   const colour = { good: "text-emerald-400", bad: "text-red-400", warn: "text-warning" };
   return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{list.map(([label, value, tone]) => <div key={label} className="min-w-0 rounded-2xl border border-hairline bg-surface p-4"><p className="text-sm text-muted">{label}</p><p className={`mt-1.5 [overflow-wrap:anywhere] text-base font-semibold tracking-tight min-[380px]:text-lg tabular-nums sm:text-2xl ${tone ? colour[tone] : ""}`}>{value}</p></div>)}</div>;
 }
-export function Facts({ lang, rows }: { lang: Lang; rows: Array<[WordKey, ReactNode]> }) {
-  const shown = rows.filter(([, v]) => v);
-  return shown.length === 0 ? null : <Panel title={word(lang, "facts")}><dl className="grid gap-x-6 sm:grid-cols-2">{shown.map(([k, v]) => <div key={k} className="flex min-h-10 min-w-0 items-center justify-between gap-3 border-t border-hairline text-sm"><dt className="shrink-0 text-muted">{word(lang, k)}</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{v}</dd></div>)}</dl></Panel>;
+export function Facts({ lang, rows, more = [] }: { lang: Lang; rows: Array<[WordKey, ReactNode]>; more?: Array<[string, string]> }) {
+  const shown: Array<[string, ReactNode]> = [...rows.filter(([, v]) => v).map(([k, v]): [string, ReactNode] => [word(lang, k), v]), ...more];
+  return shown.length === 0 ? null : <Panel title={word(lang, "facts")}><dl className="grid gap-x-6 sm:grid-cols-2">{shown.map(([k, v]) => <div key={k} className="flex min-h-10 min-w-0 items-center justify-between gap-3 border-t border-hairline text-sm"><dt className="shrink-0 text-muted">{k}</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{v}</dd></div>)}</dl></Panel>;
 }
 export function EntryList({ lang, title, entries, right, first = 50 }: { lang: Lang; title?: string; first?: number; entries: readonly BookEntry[]; right?: (e: BookEntry, i: number) => ReactNode }) {
   const [show, setShow] = useState(first);
@@ -44,14 +45,18 @@ export function EntryList({ lang, title, entries, right, first = 50 }: { lang: L
     </Panel>
   );
 }
-/** What money went on, as bars of one colour. */
+/** What money went on, as bars of one colour. S113: each opens to its own entries, newest first, and each of those to its details. */
 export function Spent({ lang, title, entries }: { lang: Lang; title: string; entries: readonly BookEntry[] }) {
   const { expense, expensePaise } = profitLoss(entries);
   return expense.length === 0 ? null : (
-    <Panel title={title}><ul className="grid gap-3">{expense.map((x) => (
-      <li key={x.name ?? ""} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 truncate">{x.name ? categoryLabel(x.name, lang === "hi") : word(lang, "other")}</span><span className="shrink-0 tabular-nums">{formatRupees(x.paise)}</span></div>
-        <div aria-hidden="true" className="mt-1.5 h-1.5 rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-[#d95926]" style={{ width: `${Math.max(2, (x.paise / Math.max(1, expensePaise)) * 100)}%` }} /></div></li>
-    ))}</ul></Panel>
+    <Panel title={title}><ul>{expense.map((x) => {
+      const mine = entries.filter((e) => e.type === "expense" && categoryName(e.categoryId) === x.name).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+      return <li key={x.name ?? ""} className="border-t border-hairline text-sm first:border-0"><details className="group">
+        <summary className="cursor-pointer list-none py-2.5 [&::-webkit-details-marker]:hidden"><span className="flex items-center justify-between gap-3"><span className="min-w-0 truncate">{x.name ? categoryLabel(x.name, lang === "hi") : word(lang, "other")} <span className="text-xs text-muted">({mine.length})</span></span><span className="flex shrink-0 items-center gap-2 tabular-nums">{formatRupees(x.paise)}<ChevronRight aria-hidden="true" className="size-4 text-muted-dim transition-transform group-open:rotate-90 motion-reduce:transition-none" /></span></span>
+          <span aria-hidden="true" className="mt-1.5 block h-1.5 rounded-full bg-white/[0.06]"><span className="block h-full rounded-full bg-[#d95926]" style={{ width: `${Math.max(2, (x.paise / Math.max(1, expensePaise)) * 100)}%` }} /></span></summary>
+        <ul className="mb-2 rounded-xl bg-white/[0.02] px-3">{mine.slice(0, 200).map((e) => <EntryRow key={e.id} e={e} lang={lang} />)}</ul>
+      </details></li>;
+    })}</ul></Panel>
   );
 }
 const result = (lang: Lang, p: number): [string, string, ("good" | "bad")?] => [word(lang, p < 0 ? "loss" : "profit"), formatRupees(Math.abs(p)), p < 0 ? "bad" : p > 0 ? "good" : undefined];
@@ -93,7 +98,7 @@ function VehicleForm({ lang, start, ids, editing, onSave, onClose }: { lang: Lan
   );
 }
 type SaveVehicle = (d: VehicleDraft, editing: string | null) => Promise<boolean>;
-export function VehiclesPage({ lang, title, vehicles, entries, trips, today, onOpen, onSave }: { lang: Lang; title: string; vehicles: Vehicle[]; entries: BookEntry[]; trips: TripRow[]; today: string; onOpen: (id: string) => void; onSave: SaveVehicle }) {
+export function VehiclesPage({ crew, lang, title, vehicles, entries, trips, today, onOpen, onSave, monthly }: { crew: (id: string) => Array<{ id: string; name: string }>; monthly: (id: string) => { who: string; left: number }; lang: Lang; title: string; vehicles: Vehicle[]; entries: BookEntry[]; trips: TripRow[]; today: string; onOpen: (id: string) => void; onSave: SaveVehicle }) {
   const [adding, setAdding] = useState(false);
   const w = (k: WordKey) => word(lang, k);
   const { from, to } = periodDays("month", today);
@@ -105,12 +110,12 @@ export function VehiclesPage({ lang, title, vehicles, entries, trips, today, onO
       {vehicles.length === 0 && !adding ? <Panel><p className="py-3 text-sm text-muted">{w("noVehicles")}</p></Panel> : null}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
         {vehicles.map((v) => {
-          const m = labelMoney(month, `veh:${v.id}`); const p = m.inPaise - m.outPaise; const paper = papersDue(v, today)[0];
+          const m = vehicleMoney(month, v.id); const p = m.profitPaise; const hire = monthly(v.id); const paper = papersDue(v, today)[0];
           return (
             <button key={v.id} type="button" onClick={() => onOpen(v.id)} className="flex min-w-0 flex-col justify-start rounded-2xl border border-hairline bg-surface p-4 text-left hover:border-hairline-strong sm:p-5">
-              <span className="flex items-center gap-3"><span className="min-w-0 flex-1"><span className="block truncate text-lg font-semibold">{v.number}</span><span className="block truncate text-sm text-muted">{[v.type === "other" && v.customType ? v.customType : vehicleWord(lang, v.type), v.driverName].filter(Boolean).join(" · ")}</span></span><ChevronRight aria-hidden="true" className="size-5 text-muted-dim" /></span>
-              <span className="mt-3 grid grid-cols-3 gap-2 text-sm">{([[w("in"), formatRupees(m.inPaise)], [w("out"), formatRupees(m.outPaise)], [w(p < 0 ? "loss" : "profit"), formatRupees(Math.abs(p))]] as const).map(([k, x], i) => <span key={k} className="min-w-0"><span className="block text-xs text-muted">{k}</span><span className={`block truncate font-medium tabular-nums ${i === 2 && p !== 0 ? (p < 0 ? "text-red-400" : "text-emerald-400") : ""}`}>{x}</span></span>)}</span>
-              <span className="mt-3 block border-t border-hairline pt-3 text-sm"><span className="block text-xs text-muted">{w("thisMonth")} · {w("trips")} {trips.filter((t) => t.vehicleId === v.id && t.date >= from && t.date <= to).length}</span>{paper && paper.daysLeft <= WARN_DAYS ? <span className="mt-2 block"><PaperLine lang={lang} days={paper.daysLeft} label={w(paper.key)} /></span> : null}</span>
+              <span className="flex items-center gap-3"><span className="min-w-0 flex-1"><span className="block truncate text-lg font-semibold">{v.number}</span><span className="block truncate text-sm text-muted">{[v.type === "other" && v.customType ? v.customType : vehicleWord(lang, v.type), crew(v.id).map((x) => x.name).join(", ") || v.driverName].filter(Boolean).join(" · ")}</span></span><ChevronRight aria-hidden="true" className="size-5 text-muted-dim" /></span>
+              <span className="mt-3 grid grid-cols-3 gap-2 text-sm">{([[w("vehEarned"), formatRupees(m.earnedPaise)], [w("out"), formatRupees(m.outPaise)], [w(p < 0 ? "loss" : "profit"), formatRupees(Math.abs(p))]] as const).map(([k, x], i) => <span key={k} className="min-w-0"><span className="block text-xs text-muted">{k}</span><span className={`block truncate font-medium tabular-nums ${i === 2 && p !== 0 ? (p < 0 ? "text-red-400" : "text-emerald-400") : ""}`}>{x}</span></span>)}</span>
+              <span className="mt-3 block border-t border-hairline pt-3 text-sm"><span className="block text-xs text-muted">{w("thisMonth")} · {w("trips")} {trips.filter((t) => t.vehicleId === v.id && t.date >= from && t.date <= to).length}</span>{hire.who ? <span className="mt-1 block truncate">{w("monthlyWith")}: {hire.who}</span> : null}{hire.left > 0 ? <span className="mt-1 block text-warning">{w("rentLeft")}: {hire.left}</span> : null}{paper && paper.daysLeft <= WARN_DAYS ? <span className="mt-2 block"><PaperLine lang={lang} days={paper.daysLeft} label={w(paper.key)} /></span> : null}</span>
             </button>
           );
         })}
@@ -119,21 +124,23 @@ export function VehiclesPage({ lang, title, vehicles, entries, trips, today, onO
   );
 }
 
-export function VehiclePage({ lang, vehicle: v, entries, trips, today, onBack, onEntry, onSave }: { lang: Lang; vehicle: Vehicle; entries: BookEntry[]; trips: TripRow[]; today: string; onBack: () => void; onEntry: (s: EntryStart) => void; onSave: SaveVehicle }) {
+export function VehiclePage({ crew, lang, vehicle: v, entries, trips, today, onBack, onEntry, onSave, monthlyTags, children }: { crew: Array<{ id: string; name: string }>; monthlyTags: readonly string[]; children: ReactNode; lang: Lang; vehicle: Vehicle; entries: BookEntry[]; trips: TripRow[]; today: string; onBack: () => void; onEntry: (s: EntryStart) => void; onSave: SaveVehicle }) {
   const [period, setPeriod] = useState<Period | "all">("month"); const [editing, setEditing] = useState(false);
   const w = (k: WordKey) => word(lang, k);
   const days = period === "all" ? { from: "0000", to: "9999" } : periodDays(period, today);
-  const m = labelMoney(within(entries, days.from, days.to), `veh:${v.id}`);
+  const m = vehicleMoney(within(entries, days.from, days.to), v.id);
   const mine = trips.filter((t) => t.vehicleId === v.id && t.date >= days.from && t.date <= days.to).sort((a, b) => b.date.localeCompare(a.date));
   const papers = papersDue(v, today);
-  const tags = [`veh:${v.id}`];
+  // While the truck runs monthly, what is written for it counts on that arrangement too, as in the app.
+  const tags = [...new Set([`veh:${v.id}`, ...monthlyTags])];
   return (
     <div className="grid gap-4 lg:gap-5">
-      <Head lang={lang} title={v.number} sub={[v.type === "other" && v.customType ? v.customType : vehicleWord(lang, v.type), v.driverName].filter(Boolean).join(" · ")} onBack={onBack} action={
+      <Head lang={lang} title={v.number} sub={[v.type === "other" && v.customType ? v.customType : vehicleWord(lang, v.type), crew.map((x) => x.name).join(", ") || v.driverName].filter(Boolean).join(" · ")} onBack={onBack} action={
         <div className="flex w-full gap-2 sm:w-auto"><button type="button" onClick={() => onEntry({ kind: "expense", tags, about: v.number })} className={`${primary} flex-1`}>{w("addCost")}</button><button type="button" onClick={() => onEntry({ kind: "income", tags, about: v.number })} className={`${button} flex-1`}>{w("addIncome")}</button><button type="button" onClick={() => setEditing(!editing)} aria-label={w("edit")} className={`${button} !px-3`}><Pencil aria-hidden="true" className="size-4" /></button></div>} />
       {editing ? <VehicleForm lang={lang} start={Object.fromEntries(VEHICLE_FIELDS.map((f) => [f, v[f]])) as VehicleDraft} ids={[]} editing={v.id} onSave={onSave} onClose={() => setEditing(false)} /> : null}
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">{([["month", "thisMonth"], ["last", "lastMonth"], ["year", "thisYear"], ["all", "allTime"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={chip(period === k)}>{w(l)}</button>)}</div>
-      <Figures list={[[w("in"), formatRupees(m.inPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.inPaise - m.outPaise), [w("onUdhaar"), formatRupees(m.creditPaise), m.creditPaise > 0 ? "warn" : undefined]]} />
+      <Figures list={[[w("vehEarned"), formatRupees(m.earnedPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.profitPaise), [w("ofUdhaar"), formatRupees(m.creditPaise)]]} />
+      {children}
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <div className="grid min-w-0 gap-4 lg:gap-5">
           <Panel title={`${w("trips")} (${mine.length})`}>{mine.length === 0 ? <p className="py-3 text-sm text-muted">{w("noTrips")}</p> : <TripList lang={lang} trips={mine.slice(0, 50)} />}</Panel>
@@ -142,7 +149,7 @@ export function VehiclePage({ lang, vehicle: v, entries, trips, today, onBack, o
         <div className="grid min-w-0 gap-4 lg:gap-5">
           <Spent lang={lang} title={w("out")} entries={m.rows} />
           <Panel title={w("papers")}>{papers.length === 0 ? <p className="py-3 text-sm text-muted">{w("noPapers")}</p> : <ul className="grid gap-3 text-sm">{papers.map((x) => <li key={x.key}><PaperLine lang={lang} days={x.daysLeft} label={w(x.key)} date={x.date} /></li>)}</ul>}</Panel>
-          <Facts lang={lang} rows={[["driver", v.driverName], ["bought", v.purchaseDate ? dayWord(lang, v.purchaseDate) : ""], ["emi", v.emiAmount ? formatRupees(rupeesToPaise(v.emiAmount) ?? 0) : ""], ["emiDay", v.emiDay], ["emiUntil", v.emiUntil ? dayWord(lang, v.emiUntil) : ""]]} />
+          <Facts lang={lang} rows={[["driver", crew.length > 0 ? <>{crew.map((x, i) => <span key={x.id}>{i > 0 ? ", " : ""}<Open kind="person" id={x.id}>{x.name}</Open></span>)}</> : v.driverName], ["bought", v.purchaseDate ? dayWord(lang, v.purchaseDate) : ""], ["emi", v.emiAmount ? formatRupees(rupeesToPaise(v.emiAmount) ?? 0) : ""], ["emiDay", v.emiDay], ["emiUntil", v.emiUntil ? dayWord(lang, v.emiUntil) : ""]]} />
         </div>
       </div>
     </div>
@@ -161,7 +168,7 @@ function Row({ kind, id, children }: { kind: "trip"; id: string; children: React
   return <div className="[&>button]:flex [&>button]:min-h-14 [&>button]:w-full [&>button]:items-center [&>button]:gap-3 [&>button]:py-2.5 [&>button]:!text-foreground [&>button]:!no-underline"><Open kind={kind} id={id}>{children}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-dim" /></Open></div>;
 }
 
-export function TripPage({ lang, trip: t, raw, entries, vehicle, driver, onBack, onEntry, onStatus, actions }: { lang: Lang; trip: TripRow; raw: unknown; entries: BookEntry[]; vehicle: string; driver: string; onBack: () => void; onEntry: (s: EntryStart) => void; onStatus: (status: "open" | "closed") => Promise<boolean>; actions: ReactNode }) {
+export function TripPage({ lang, trip: t, raw, entries, vehicle, driver, driverId, onBack, onEntry, onStatus, actions }: { lang: Lang; trip: TripRow; raw: unknown; entries: BookEntry[]; vehicle: string; driver: string; driverId: string; onBack: () => void; onEntry: (s: EntryStart) => void; onStatus: (status: "open" | "closed") => Promise<boolean>; actions: ReactNode }) {
   const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   const w = (k: WordKey) => word(lang, k);
   const m = labelMoney(entries, `trip:${t.id}`);
@@ -175,7 +182,7 @@ export function TripPage({ lang, trip: t, raw, entries, vehicle, driver, onBack,
     <div className="grid gap-4 lg:gap-5">
       <Head lang={lang} title={tripName(t)} sub={[t.number, dayWord(lang, t.date), w(closed ? "closed" : "open")].join(" · ")} onBack={onBack} action={
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-          <button type="button" onClick={() => onEntry({ kind: "expense", tags, about })} className={primary}>{w("addCost")}</button>
+          <button type="button" onClick={() => onEntry({ kind: "expense", tags, about, staffId: driverId })} className={primary}>{w("addCost")}</button>
           {left > 0 ? <button type="button" onClick={() => onEntry({ kind: "income", tags, about, amount: String(left / 100), category: categoryId("income", "Trips / Freight") })} className={button}>{w("freight")}: {w("in")}</button> : null}
           <button type="button" disabled={busy} onClick={() => void flip()} className={button}>{w(closed ? "reopen" : "finish")}</button>{actions}</div>} />
       {failed ? <p role="alert" className="text-sm text-red-400">{w("failed")}</p> : null}
@@ -184,7 +191,7 @@ export function TripPage({ lang, trip: t, raw, entries, vehicle, driver, onBack,
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <EntryList lang={lang} entries={m.rows} />
         <div className="grid min-w-0 gap-4 lg:gap-5">
-          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["rst", t.rst], ["challanNo", t.challan]]} />
+          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["rst", t.rst], ["challanNo", t.challan]]} more={ownLines((raw as { extra?: unknown } | null)?.extra)} />
           <Spent lang={lang} title={w("out")} entries={m.rows} />
         </div>
       </div>

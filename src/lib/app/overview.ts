@@ -4,6 +4,9 @@
  * days as bars, where the money went, and what the business needs today. The
  * same rules as the app's Home. Pure; tested in overview.test.ts.
  */
+import { parseMarks } from "./attendance.ts";
+import { records, text } from "./safe.ts";
+import { dueOf, readTerms } from "./staffTags.ts";
 import { bookingMoney, parseBookings } from "./bookings.ts";
 import { monthRows, parseEntries, parseMembers } from "./dairy.ts";
 import { feeRows, feesSummary, parseFees } from "./fees.ts";
@@ -73,11 +76,11 @@ export function whatsappUrl(phone: string | undefined, message: string): string 
 
 /* ---- what the business needs today ---- */
 
-export type NeedKey = "feesDue" | "feesCharge" | "jobsLate" | "jobsReady" | "jobsOpen" | "hazri" | "wages" | "sites" | "arriving" | "bookingDue" | "milkBill" | "milkToday" | "trips" | "workLate" | "work" | "low";
+export type NeedKey = "feesDue" | "feesCharge" | "jobsLate" | "jobsReady" | "jobsOpen" | "hazri" | "wages" | "sites" | "arriving" | "bookingDue" | "milkBill" | "milkToday" | "trips" | "workLate" | "work" | "low" | "salary";
 export interface Need { key: NeedKey; tone: "bad" | "warn" | "good" | "plain"; count: number; paise: number; tab: string }
 
 /** `file(name)` is a file of the open profile, as synced. One that cannot be read leaves out its own line only. */
-export function needsOf(packId: string, file: (name: string) => unknown, entries: readonly OEntry[], pending: Readonly<Record<string, number>>, today: string): Need[] {
+export function needsOf(packId: string, file: (name: string) => unknown, entries: readonly OEntry[], pending: Readonly<Record<string, number>>, today: string, /** When older entries are not on the page: the first day that is. Pay counted from before it is not guessed at. */ knownFrom = ""): Need[] {
   const out: Need[] = [];
   const add = (key: NeedKey, tone: Need["tone"], tab: string, count: number, amount = 0) => { if (count > 0 || amount > 0) out.push({ key, tone, tab, count, paise: amount }); };
   const safely = (work: () => void) => { try { work(); } catch { /* that register's lines are left out */ } };
@@ -112,6 +115,12 @@ export function needsOf(packId: string, file: (name: string) => unknown, entries
     add("milkToday", "good", "Milk", new Set(milk.filter((e) => e.date === today).map((e) => e.partyId)).size);
     const open = monthRows(members, bills, milk).filter((r) => r.member.direction === "sell" && r.openPaise > 0);
     add("milkBill", "plain", "Milk", open.length, open.reduce((s, r) => s + r.openPaise, 0));
+  });
+  // S114: pay of the months that are over, still not given.
+  safely(() => {
+    const marks = parseMarks(file("attendance.json"));
+    const due = records(file("staff.json")).filter((x) => x.removed !== true && typeof x.id === "string" && readTerms(x).since > knownFrom).map((x) => dueOf({ id: String(x.id), salary: text(x.salary), ...readTerms(x) }, marks, entries, today).duePaise).filter((p) => p > 0);
+    add("salary", "bad", "Attendance", due.length, due.reduce((a, b) => a + b, 0));
   });
   if (packId === "transport") safely(() => {
     const trips = (file("trips.json") as { trips?: unknown } | null)?.trips;

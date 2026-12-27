@@ -13,12 +13,12 @@ import type { OParty } from "@/lib/app/overview";
 import { formatRupees, type Profile } from "@/lib/app/profiles";
 import { word, type Lang } from "@/lib/app/words";
 import { button, primary } from "./details";
-import { field, type EntryStart } from "./entry";
+import { field, type EntrySource, type EntryStart } from "./entry";
 
 export type PartyKind = "customer" | "supplier" | "person";
-export interface StaffRow { id: string; name: string; phone: string; role: string; vehicleId: string; salary: string }
+export interface StaffRow { id: string; name: string; phone: string; role: string; vehicleId: string; salary: string; since: string; past: Array<{ until: string; salary: string }> }
 export interface Work {
-  lang: Lang; profile: Profile; today: string; accounts: ReadonlyArray<{ id: string; name: string; type?: string; currentBalance: number }>; people: readonly OParty[]; staff: readonly StaffRow[]; staffIds: ReadonlySet<string>;
+  lang: Lang; profile: Profile; today: string; accounts: ReadonlyArray<{ id: string; name: string; type?: string; currentBalance: number }>; people: readonly OParty[]; staff: readonly StaffRow[]; staffIds: ReadonlySet<string>; vehicles: ReadonlyArray<{ id: string; number: string }>;
   entries: readonly WEntry[]; partial: boolean; businessName: string;
   file: (name: string) => unknown;
   /** Changes one of the business's files on the server's newest copy; false when refused. */
@@ -26,6 +26,9 @@ export interface Work {
   push: (items: PushItem[]) => Promise<boolean>;
   /** Writes one new entry in the open business. */
   add: (p: Planned, day?: string) => Promise<boolean>;
+  /** Writes an entry that must exist once. `id(n)` is its id the nth time round: an id already used by an entry since deleted cannot be used again. */
+  addOnce: (p: Planned, day: string, id: (n: number) => Promise<string>, isThere: (e: WEntry) => boolean) => Promise<boolean>;
+  addCategory: EntrySource["addCategory"];
   addParty: (name: string, phone: string, kind: PartyKind) => Promise<string | null>;
   /** Opens the entry form, filled in. */
   write: (s: EntryStart) => void;

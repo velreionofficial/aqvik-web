@@ -22,7 +22,7 @@ export function businessTags(profile: Profile, extra: string[]): string[] {
   return isLegacy(profile) ? tags : [...tags, `${PROFILE_TAG_PREFIX}${profile.id}`];
 }
 
-export interface PlannedEntry { type: "income" | "lend"; amount: number; accountId?: string; borrowLendId?: string; note: string; tags: string[] }
+export interface PlannedEntry { type: "income" | "lend"; amount: number; accountId?: string; categoryId?: string; borrowLendId?: string; note: string; tags: string[] }
 
 export interface TripInput {
   date: string; vehicleId: string; customerId: string; customerName: string;
@@ -30,6 +30,8 @@ export interface TripInput {
   freight: string; freightMode: "received" | "credit" | "later"; accountId: string; rst: string; challan: string;
   /** S47: the driver (a staff khata party) and the cash advance handed to them for the trip. */
   driverId: string; advance: string;
+  /** S113: lines of the person's own ("Gate pass" -> "88"), kept where the app keeps a customer's own columns. */
+  extra?: Record<string, string>;
 }
 
 export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "account" | "advance" | "advanceNeedsDriver" | null;
@@ -46,12 +48,15 @@ export function tripProblem(t: TripInput): TripProblem {
   return null;
 }
 
+/** Only the lines that have a name and a value. */
+export const cleanExtra = (extra: Record<string, string> | undefined): Record<string, string> => Object.fromEntries(Object.entries(extra ?? {}).map(([k, v]) => [k.trim().slice(0, 30), String(v ?? "").trim().slice(0, 60)]).filter(([k, v]) => k !== "" && v !== ""));
+
 /** The trip record (as the app's tripStore writes it) and its money entries (as planTripEvents plans them). */
 export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newId()) {
   const trip: Record<string, unknown> = {
     id, number: tripNumber(seq), date: t.date, vehicleId: t.vehicleId, customerId: t.customerId, customerName: t.customerName,
     driverId: t.driverId, khalasiId: "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
-    unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: {}, freight: t.freight.trim(), status: "open",
+    unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: cleanExtra(t.extra), freight: t.freight.replace(/,/g, "").trim(), status: "open",
     ...(t.rst.trim() ? { rst: t.rst.trim() } : {}), ...(t.challan.trim() ? { challan: t.challan.trim() } : {}),
     createdAt: new Date().toISOString(),
   };
@@ -61,7 +66,7 @@ export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newI
   const label = `${trip.number as string} ${t.from.trim()} - ${t.to.trim()}`;
   const freight = rupeesToPaise(t.freight) ?? 0;
   const entries: PlannedEntry[] = [];
-  if (t.freightMode === "received" && freight > 0) entries.push({ type: "income", amount: freight, accountId: t.accountId, note: `Freight ${label}`, tags });
+  if (t.freightMode === "received" && freight > 0) entries.push({ type: "income", amount: freight, accountId: t.accountId, categoryId: "income-trips-freight", note: `Freight ${label}`, tags });
   if (t.freightMode === "credit" && freight > 0) entries.push({ type: "lend", amount: freight, borrowLendId: t.customerId, note: `Freight on credit ${label}`, tags });
   // As the app's planTripEvents: the advance is money lent to the driver from the account.
   const advance = rupeesToPaise(t.advance) ?? 0;
@@ -71,9 +76,9 @@ export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newI
   return { trip, entries };
 }
 
-export interface BillLineInput { date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; tripId?: string }
+export interface BillLineInput { date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; challan?: string; extra?: Record<string, string>; tripId?: string }
 
-export interface TripRecord { id: string; number?: string; date?: string; customerId?: string; status?: string; vehicleId?: string; to?: string; place?: string; rst?: string; material?: string; quantity?: string; unit?: string; rate?: string }
+export interface TripRecord { id: string; number?: string; date?: string; customerId?: string; status?: string; vehicleId?: string; to?: string; place?: string; rst?: string; material?: string; quantity?: string; unit?: string; rate?: string; challan?: string; extra?: Record<string, string> }
 
 /** As the app's tripsToBill: this customer's finished trips that are on no issued bill yet, oldest first. */
 export function tripsToBill(trips: readonly TripRecord[], bills: ReadonlyArray<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId: string): TripRecord[] {
@@ -86,7 +91,7 @@ export function tripsToBill(trips: readonly TripRecord[], bills: ReadonlyArray<{
 export function lineFromTrip(t: TripRecord, vehicleNumber = ""): BillLineInput {
   return {
     date: t.date ?? "", rst: t.rst ?? "", vehicle: (vehicleNumber || t.vehicleId || "").toUpperCase(), place: t.place || t.to || "",
-    material: t.material ?? "", quantity: t.quantity ?? "", unit: t.unit || "ton", rate: t.rate ?? "", tripId: t.id,
+    material: t.material ?? "", quantity: t.quantity ?? "", unit: t.unit || "ton", rate: t.rate ?? "", challan: t.challan ?? "", extra: { ...(t.extra ?? {}) }, tripId: t.id,
   };
 }
 
@@ -101,14 +106,14 @@ export function linePaise(l: BillLineInput): number | null {
 export function buildBill(input: { date: string; customerId: string; customerName: string; notes: string; lines: BillLineInput[] }, seq: number, profile: Profile, id = newId()) {
   const lines = input.lines.filter((l) => linePaise(l) !== null).map((l) => ({
     id: newId(), date: l.date || input.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton",
-    rate: l.rate.trim(), amount: ((linePaise(l) as number) / 100).toFixed(2), extra: {},
-    ...(l.rst.trim() ? { rst: l.rst.trim() } : {}), ...(l.vehicle.trim() ? { vehicle: l.vehicle.trim().toUpperCase() } : {}), ...(l.place.trim() ? { place: l.place.trim() } : {}),
+    rate: l.rate.trim(), amount: ((linePaise(l) as number) / 100).toFixed(2), extra: cleanExtra(l.extra),
+    ...(l.challan?.trim() ? { challan: l.challan.trim() } : {}), ...(l.rst.trim() ? { rst: l.rst.trim() } : {}), ...(l.vehicle.trim() ? { vehicle: l.vehicle.trim().toUpperCase() } : {}), ...(l.place.trim() ? { place: l.place.trim() } : {}),
     ...(l.tripId ? { tripId: l.tripId } : {}),
   }));
   const total = input.lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
   const bill = {
     id, number: supplyBillNumber(input.date, seq), date: input.date, customerId: input.customerId, customerName: input.customerName,
-    columns: [] as string[], lines, notes: input.notes.trim(), status: "issued" as const, createdAt: new Date().toISOString(),
+    columns: [...new Set(lines.flatMap((l) => Object.keys(l.extra)))], lines, notes: input.notes.trim(), status: "issued" as const, createdAt: new Date().toISOString(),
   };
   const entry: PlannedEntry = {
     type: "lend", amount: total, borrowLendId: input.customerId, note: `Supply bill ${bill.number}`,

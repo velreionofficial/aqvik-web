@@ -71,7 +71,7 @@ export interface StaffSummary {
 /** The wage tag an entry gets from its category when it is marked with a driver or khalasi. */
 export function staffPayTagFor(categoryName: string | null | undefined): "salary" | "bhatta" | null {
     const name = (categoryName ?? "").trim().toLowerCase();
-    if (name === "vehicle / driver pay") { return "salary"; }
+    if (name === "vehicle / driver pay" || name === "shop expenses / staff salary") { return "salary"; }
     if (name === "vehicle / driver daily allowance") { return "bhatta"; }
     return null;
 }

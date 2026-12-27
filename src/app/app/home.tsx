@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, Chev
 
 import { categoryLabel, categoryName } from "@/lib/app/categories";
 import { tagValue } from "@/lib/app/books";
+import { readQty } from "@/lib/app/tripFix";
 import { canEdit } from "@/lib/app/writes";
 import { bars, changePercent, dayFlow, duesOf, needsOf, spending, whatsappUrl, type Bar, type Need, type OEntry, type OParty } from "@/lib/app/overview";
 import { formatRupees, isBusiness, profileName, type Profile } from "@/lib/app/profiles";
@@ -120,9 +121,10 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
   const forWhat = category ? categoryLabel(category, lang === "hi") : "";
   const who = e.borrowLendId || tagValue(e.tags, "cust:") || "";
   const whoName = (who && (names?.get(who) ?? look?.person(who))) || "";
-  const title = (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || e.note || forWhat || typeWord(lang, e.type);
+  const bought = readQty(e.note);
+  const title = (bought && forWhat) || (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || e.note || forWhat || typeWord(lang, e.type);
   const under = [typeWord(lang, e.type), title !== forWhat ? forWhat : "", e.note && title !== e.note ? e.note : ""].filter((x) => x && x !== title).join(" · ");
-  const vehicle = tagValue(e.tags, "veh:"); const trip = tagValue(e.tags, "trip:");
+  const vehicle = tagValue(e.tags, "veh:"); const trip = tagValue(e.tags, "trip:"); const crew = tagValue(e.tags, "staff:");
   const photos = look?.photos[e.id] ?? [];
   const Icon = inside ? ArrowDownLeft : ArrowUpRight;
   const when = new Date(e.occurredAt);
@@ -130,7 +132,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
     ["type", typeWord(lang, e.type)], ["date", `${dayWord(lang, dayOf(e.occurredAt))}, ${when.toLocaleTimeString(lang === "hi" ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit" })}`],
     ["forWhat", forWhat], ["person", whoName ? <Open kind="person" id={who}>{whoName}</Open> : ""],
     ["account", e.accountId && look?.account(e.accountId) ? <><Open kind="account" id={e.accountId}>{look.account(e.accountId)}</Open>{e.counterAccountId ? <> → {look.account(e.counterAccountId)}</> : null}</> : ""],
-    ["vehicle", vehicle && look?.vehicle(vehicle) ? <Open kind="vehicle" id={vehicle}>{look.vehicle(vehicle)}</Open> : ""], ["trip", trip && look?.trip(trip) ? <Open kind="trip" id={trip}>{look.trip(trip)}</Open> : ""], ["note", e.note ?? ""],
+    ["vehicle", vehicle && look?.vehicle(vehicle) ? <Open kind="vehicle" id={vehicle}>{look.vehicle(vehicle)}</Open> : ""], ["driver", crew && look?.person(crew) ? <Open kind="person" id={crew}>{look.person(crew)}</Open> : ""], ["trip", trip && look?.trip(trip) ? <Open kind="trip" id={trip}>{look.trip(trip)}</Open> : ""], ["qty", bought?.qty ?? ""], ["rate", bought?.rate ?? ""], ["note", bought ? bought.rest : e.note ?? ""],
   ];
   async function remove() {
     if (!look) return;
@@ -148,7 +150,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
       </button>
       {open ? (
         <div className="mb-3 rounded-xl bg-white/[0.03] p-3 text-sm sm:ml-12">
-          <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex min-h-8 min-w-0 items-center gap-3"><dt className="w-24 shrink-0 text-muted">{w(k).replace(/ \(.*/, "").replace("?", "")}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}</dl>
+          <dl className="grid gap-x-6 gap-y-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex min-h-8 min-w-0 items-center gap-3"><dt className="w-24 shrink-0 text-muted">{w(k).replace(/ \(.*/, "").replace("?", "")}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}</dl>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {photos.map((x, i) => <button key={x.file} type="button" className={small} onClick={() => look?.onPhoto(x.file)}>{w("photo")} {i + 1}</button>)}
             {!look ? null : !canEdit(e) ? <p className="text-xs text-muted">{w("linked")}</p>
@@ -185,7 +187,7 @@ export function HomePage(p: HomeProps) {
   const outside = p.parties.filter((x) => !p.staffIds.has(x.id));
   const get = duesOf(outside, "toGet"); const give = duesOf(outside, "toGive");
   const day = dayFlow(p.entries, p.today);
-  const needs = needsOf(p.profile.packId, p.file, p.entries, Object.fromEntries(p.parties.map((x) => [x.id, x.netPaise ?? 0])), p.today);
+  const needs = needsOf(p.profile.packId, p.file, p.entries, Object.fromEntries(p.parties.map((x) => [x.id, x.netPaise ?? 0])), p.today, p.partial ? p.entries.reduce((d, e) => { const x = dayOf(e.occurredAt); return x && x < d ? x : d; }, p.today) : "");
   const spent = spending(p.entries, month); const spentAll = spent.reduce((s, x) => s + x.paise, 0);
   const names = new Map(p.parties.map((x) => [x.id, x.name]));
   const data = bars(p.entries, p.today, span, (m) => monthWord(lang, m));

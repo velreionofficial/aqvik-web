@@ -4,17 +4,18 @@
 import { useState } from "react";
 import { ArrowLeftRight, Pencil, Plus } from "lucide-react";
 
-import { categoriesFor, categoryId, categoryLabel, categoryName } from "@/lib/app/categories";
-import type { StaffAction } from "@/lib/app/core/staff";
-import { staffSummary } from "@/lib/app/core/staff";
+import { categoryGroups, categoryLabel, categoryName } from "@/lib/app/categories";
+import { retag } from "@/lib/app/staffTags";
 import type { OParty } from "@/lib/app/overview";
-import { formatRupees, isBusiness, rupeesToPaise } from "@/lib/app/profiles";
+import { isBusiness, rupeesToPaise } from "@/lib/app/profiles";
 import { dayOf } from "@/lib/app/report";
-import { editItems, paiseText, staffEvent, tagText, type WEntry } from "@/lib/app/writes";
+import { tagsOf, tagValue } from "@/lib/app/books";
+import { editItems, paiseText, type WEntry } from "@/lib/app/writes";
 import { typeWord, word } from "@/lib/app/words";
+import { TYPED } from "./pieces";
 import { button, primary } from "./details";
 import { Heading, Open, Panel } from "./home";
-import { ActionForm, Confirm, rs, Sheet, small, Tiles, useSay, useSheet, useWork, type Field, type StaffRow } from "./work";
+import { ActionForm, rs, Sheet, small, Tiles, useSay, useSheet, useWork, type Field } from "./work";
 
 const ACCOUNT_TYPES = [["cash", "Cash", "Cash", "नकद"], ["bank", "Bank", "Bank", "बैंक"], ["upi_wallet", "UPI wallet", "UPI wallet", "यूपीआई वॉलेट"], ["credit_card", "Credit card", "Credit card", "क्रेडिट कार्ड"], ["loan_account", "Loan", "Loan", "लोन"], ["investment_account", "Investment", "Nivesh", "निवेश"]] as const;
 export interface AccountApi { save: (id: string | null, d: { name: string; type: string; openingPaise: number }) => Promise<boolean> }
@@ -50,20 +51,31 @@ export function EditEntryForm({ e, onDone }: { e: WEntry; onDone: () => void }) 
   const w = useWork(); const t = useSay();
   if (e.type === "transfer") return <TransferForm editing={e} onDone={onDone} />;
   const flow = e.type === "income" || e.type === "expense" ? e.type : null;
-  const names = flow ? categoriesFor(isBusiness(w.profile) ? w.profile.packId : "salaried", flow) : [];
-  const options = names.map((n) => [categoryId(flow ?? "expense", n), categoryLabel(n, w.lang === "hi")] as const);
-  const own = e.categoryId && !options.some(([id]) => id === e.categoryId) ? [[e.categoryId, categoryName(e.categoryId) ? categoryLabel(categoryName(e.categoryId) ?? "", w.lang === "hi") : t("As it is", "Jaisa hai", "जैसा है")] as const] : [];
+  const pack = isBusiness(w.profile) ? w.profile.packId : "salaried"; const hi = w.lang === "hi";
+  const options = flow ? categoryGroups(pack, flow).flatMap((g) => g.items.map((x) => [x.id, g.name && g.name !== "own" && x.name !== g.name ? `${categoryLabel(g.name, hi)}: ${categoryLabel(x.name, hi)}` : categoryLabel(x.name, hi)] as const)) : [];
+  const own = e.categoryId && !options.some(([id]) => id === e.categoryId) ? [[e.categoryId, categoryName(e.categoryId) ? categoryLabel(categoryName(e.categoryId) ?? "", hi) : t("As it is", "Jaisa hai", "जैसा है")] as const] : [];
+  // S114: whose it was. An entry of a trip, a site or a booking keeps that record's truck.
+  const truck = tagValue(e.tags, "veh:") ?? ""; const who = tagValue(e.tags, "staff:") ?? "";
+  const shop = Boolean(flow) && isBusiness(w.profile); const bound = tagsOf(e.tags).some((x) => /^(trip|site|bkg|crop):/.test(x));
+  const trucks = w.vehicles.map((v) => [v.id, v.number] as const); const crew = w.staff.map((x) => [x.id, x.name] as const);
+  const askTruck = shop && !bound && (trucks.length > 0 || truck !== ""); const askCrew = shop && (crew.length > 0 || who !== "");
+  const keep = (list: ReadonlyArray<readonly [string, string]>, id: string, name: string) => (id && !list.some(([x]) => x === id) ? [[id, name] as const, ...list] : list);
   const fields: Field[] = [
     { k: "amount", label: t("Amount (₹)", "Kitna (₹)", "कितना (₹)"), type: "money" }, { k: "date", label: t("Date", "Tareekh", "तारीख"), type: "date", max: w.today },
     ...(e.accountId ? [{ k: "account", label: word(w.lang, "account"), type: "account" as const, wide: true }] : []),
-    ...(flow ? [{ k: "category", label: word(w.lang, "forWhat"), type: "select" as const, options: [...own, ...options], optional: true, wide: true }] : []),
+    ...(flow ? [{ k: "category", label: word(w.lang, "forWhat"), type: "select" as const, options: [[TYPED, word(w.lang, "ownKind")] as const, ...own, ...options], optional: true, wide: true }, { k: "typed", label: word(w.lang, "ownKindName"), wide: true, show: (v: Record<string, string>) => v.category === TYPED }] : []),
+    ...(askTruck ? [{ k: "truck", label: word(w.lang, "vehicle"), type: "select" as const, options: keep(trucks, truck, truck), optional: true }] : []),
+    ...(askCrew ? [{ k: "who", label: t("Driver or staff", "Driver ya staff", "ड्राइवर या स्टाफ़"), type: "select" as const, options: keep(crew, who, w.people.find((p) => p.id === who)?.name ?? t("As it is", "Jaisa hai", "जैसा है")), optional: true }] : []),
     { k: "note", label: t("Note", "Note", "नोट"), optional: true, wide: true },
   ];
-  return <ActionForm fields={fields} onDone={onDone} start={{ amount: paiseText(e.amount), date: dayOf(e.occurredAt), account: e.accountId ?? "", category: e.categoryId ?? "", note: e.note ?? "" }} onSave={async (v) => {
+  return <ActionForm fields={fields} onDone={onDone} start={{ amount: paiseText(e.amount), date: dayOf(e.occurredAt), account: e.accountId ?? "", category: e.categoryId ?? "", note: e.note ?? "", truck, who }} onSave={async (v) => {
     const amount = rupeesToPaise(v.amount ?? "");
     if (!amount) return word(w.lang, "pAmount");
+    if (v.category === TYPED && (!(v.typed ?? "").trim() || (v.typed ?? "").includes("/"))) return word(w.lang, "pKind");
+    const kind = v.category === TYPED && flow ? await w.addCategory(v.typed ?? "", pack, flow) : v.category;
+    if (kind === null) return word(w.lang, "failed");
     const id = crypto.randomUUID();
-    const ok = await w.push(editItems(e, { amount, ...(e.accountId ? { accountId: v.account } : {}), ...(e.borrowLendId ? { borrowLendId: e.borrowLendId } : {}), ...(v.category ? { categoryId: v.category } : {}), note: v.note ?? "", day: v.date ?? w.today }, { id, now: new Date().toISOString(), today: w.today, oldDay: dayOf(e.occurredAt) }));
+    const ok = await w.push(editItems(e, { amount, ...(e.accountId ? { accountId: v.account } : {}), ...(e.borrowLendId ? { borrowLendId: e.borrowLendId } : {}), ...(kind ? { categoryId: kind } : {}), note: v.note ?? "", day: v.date ?? w.today, ...(askTruck || askCrew ? { tags: retag(e.tags, { vehicleId: askTruck ? v.truck ?? "" : truck, staffId: askCrew ? v.who ?? "" : who, category: categoryName(kind) ?? null, wasCategory: categoryName(e.categoryId) ?? null }) } : {}) }, { id, now: new Date().toISOString(), today: w.today, oldDay: dayOf(e.occurredAt) }));
     if (!ok) return word(w.lang, "failed");
     // Its photos are kept under the entry's id: they follow it.
     const photos = w.file("photos.json");
@@ -96,69 +108,6 @@ export function PartyForm({ person, onSave, onDone }: { person: OParty; onSave: 
   return <ActionForm onDone={onDone} start={{ name: person.name, phone: person.phone ?? "", type: person.partyType === "supplier" ? "supplier" : "customer" }}
     fields={[{ k: "name", label: t("Name", "Naam", "नाम"), wide: true }, { k: "phone", label: t("Phone", "Phone", "फ़ोन"), type: "phone", optional: true }, { k: "type", label: t("Who are they?", "Kaun hain?", "कौन हैं?"), type: "select", options: [["customer", t("Customer", "Customer", "ग्राहक")], ["supplier", t("Supplier", "Supplier", "सप्लायर")]] }]}
     onSave={(v) => onSave(person.id, { name: (v.name ?? "").trim(), phone: (v.phone ?? "").trim(), partyType: v.type ?? "customer" })} />;
-}
-
-const ROLES = [["driver", "Driver", "Driver", "ड्राइवर"], ["khalasi", "Helper (khalasi)", "Khalasi", "खलासी"], ["other", "Other", "Aur", "और"]] as const;
-export function StaffForm({ staff, onDone }: { staff: StaffRow | null; onDone: () => void }) {
-  const w = useWork(); const t = useSay();
-  return <ActionForm onDone={onDone} start={{ name: staff?.name ?? "", phone: staff?.phone ?? "", role: staff?.role || (w.profile.packId === "transport" ? "driver" : "other"), salary: staff?.salary ?? "" }}
-    fields={[{ k: "name", label: t("Name", "Naam", "नाम"), wide: true }, { k: "phone", label: t("Phone", "Phone", "फ़ोन"), type: "phone", optional: true }, { k: "role", label: t("Work", "Kaam", "काम"), type: "select", options: ROLES.map(([v, a, b, c]) => [v, t(a, b, c)] as const) }, { k: "salary", label: t("Monthly pay (₹)", "Mahine ki tankhwah (₹)", "महीने की तनख्वाह (₹)"), type: "money", optional: true }]}
-    onSave={async (v) => {
-      const salary = (v.salary ?? "").replace(/,/g, "").trim();
-      if (salary && !rupeesToPaise(salary)) return t("Write the pay as a number.", "Tankhwah number mein likho.", "तनख्वाह संख्या में लिखें।");
-      const id = staff?.id ?? (await w.addParty((v.name ?? "").trim(), (v.phone ?? "").trim(), "person"));
-      if (!id) return t("Could not add this name.", "Ye naam nahi juda.", "यह नाम नहीं जुड़ा।");
-      const row = { name: (v.name ?? "").trim(), phone: (v.phone ?? "").trim(), role: v.role ?? "other", salary };
-      const ok = await w.change("staff.json", (f) => {
-        const list = (Array.isArray(f) ? f : []) as Array<Record<string, unknown>>;
-        const old = list.find((s) => s?.id === id); const { removed: _r, ...kept } = old ?? {};
-        return [...list.filter((s) => s?.id !== id), { vehicleId: "", ...kept, ...row, id }];
-      });
-      return ok ? null : word(w.lang, "failed");
-    }} />;
-}
-export function StaffPanel() {
-  const w = useWork(); const t = useSay(); const { sheet, show, close } = useSheet<"add" | { edit: StaffRow } | { off: StaffRow }>();
-  return (
-    <Panel title={`${t("Staff", "Staff", "स्टाफ़")} (${w.staff.length})`} action={<button type="button" onClick={() => show("add")} className={small}><Plus aria-hidden="true" className="size-3.5" />{t("Add", "Jodo", "जोड़ें")}</button>}>
-      {w.staff.length === 0 ? <p className="py-3 text-sm text-muted">{t("Nobody yet. Add a driver, helper or worker.", "Abhi koi nahi. Driver, khalasi ya mazdoor jodo.", "अभी कोई नहीं। ड्राइवर, खलासी या मज़दूर जोड़ें।")}</p> : <ul>{w.staff.map((s) => (
-        <li key={s.id} className="flex flex-wrap items-center gap-2 border-t border-hairline py-2 text-sm first:border-0"><span className="min-w-0 flex-1"><Open kind="person" id={s.id}>{s.name}</Open><span className="block text-xs text-muted">{[ROLES.filter((r) => r[0] === s.role).map((r) => t(r[1], r[2], r[3]))[0] ?? "", s.salary ? `${formatRupees(rupeesToPaise(s.salary) ?? 0)} / ${t("month", "mahina", "महीना")}` : ""].filter(Boolean).join(" · ")}</span></span>
-          <button type="button" onClick={() => show({ edit: s })} className={small}>{t("Edit", "Badlo", "बदलें")}</button><button type="button" onClick={() => show({ off: s })} className={`${small} text-muted`}>{t("Remove", "Hatao", "हटाएँ")}</button></li>
-      ))}</ul>}
-      {sheet === "add" ? <Sheet title={t("Add staff", "Staff jodo", "स्टाफ़ जोड़ें")} onClose={close}><StaffForm staff={null} onDone={close} /></Sheet> : null}
-      {sheet && typeof sheet === "object" && "edit" in sheet ? <Sheet title={sheet.edit.name} onClose={close}><StaffForm staff={sheet.edit} onDone={close} /></Sheet> : null}
-      {sheet && typeof sheet === "object" && "off" in sheet ? <Sheet title={sheet.off.name} onClose={close}><Confirm text={t("They leave the list. Their account and old entries stay.", "List se hat jayenge. Unka hisaab aur purani entries rahengi.", "सूची से हट जाएँगे। उनका हिसाब और पुरानी एंट्री रहेंगी।")} label={t("Remove", "Hatao", "हटाएँ")} onDone={close}
-        onYes={async () => ((await w.change("staff.json", (f) => ((Array.isArray(f) ? f : []) as Array<Record<string, unknown>>).map((s) => (s?.id === sheet.off.id ? { ...s, removed: true } : s)))) ? null : word(w.lang, "failed"))} /></Sheet> : null}
-    </Panel>
-  );
-}
-
-const ACTIONS: ReadonlyArray<[StaffAction, string, string, string]> = [["salary", "Pay salary", "Tankhwah do", "तनख्वाह दें"], ["bhatta", "Daily allowance", "Bhatta do", "भत्ता दें"], ["advance", "Give advance", "Advance do", "एडवांस दें"], ["bills", "Bills for advance", "Advance ka hisaab", "एडवांस का हिसाब"], ["returned", "Cash returned", "Cash wapas mila", "नकद वापस मिला"]];
-const NOTE: Record<StaffAction, string> = { salary: "Salary", bhatta: "Daily allowance", advance: "Advance", bills: "Bills for advance", returned: "Advance returned" };
-/** A staff member's own buttons: what they were paid, given, and gave back. */
-export function StaffActions({ staff }: { staff: StaffRow }) {
-  const w = useWork(); const t = useSay(); const { sheet, show, close } = useSheet<StaffAction>();
-  const s = staffSummary(w.entries.map((e) => ({ type: e.type, amount: e.amount, accountId: e.accountId ?? null, borrowLendId: e.borrowLendId ?? null, tags: tagText(e.tags) })), staff.id);
-  const pending = w.people.find((p) => p.id === staff.id)?.netPaise ?? s.pendingPaise;
-  const action = ACTIONS.find((a) => a[0] === sheet);
-  return (
-    <>
-      <Tiles list={[[t("Salary paid", "Tankhwah di", "तनख्वाह दी"), formatRupees(s.salaryPaise)], [t("Allowance paid", "Bhatta diya", "भत्ता दिया"), formatRupees(s.bhattaPaise)], [t("Advance still with them", "Advance baaki", "एडवांस बाकी"), rs(pending)], [t("Monthly pay", "Mahine ki tankhwah", "महीने की तनख्वाह"), staff.salary ? formatRupees(rupeesToPaise(staff.salary) ?? 0) : "-"]]} />
-      <div className="flex flex-wrap gap-2">{ACTIONS.filter(([k]) => (k !== "bills" && k !== "returned") || pending > 0).map(([k, a, b, c], i) => <button key={k} type="button" onClick={() => show(k)} className={i === 0 ? primary : button}>{t(a, b, c)}</button>)}</div>
-      {action && sheet ? (
-        <Sheet title={`${t(action[1], action[2], action[3])}: ${staff.name}`} onClose={close}>
-          <ActionForm key={sheet} onDone={close} start={{ amount: sheet === "salary" ? staff.salary : "", date: w.today }}
-            fields={[{ k: "amount", label: t("Amount (₹)", "Kitna (₹)", "कितना (₹)"), type: "money" }, { k: "date", label: t("Date", "Tareekh", "तारीख"), type: "date", max: w.today }, ...(sheet === "bills" ? [] : [{ k: "account", label: word(w.lang, "account"), type: "account" as const, wide: true }]), { k: "note", label: t("Note", "Note", "नोट"), optional: true, wide: true }]}
-            onSave={async (v) => {
-              const amount = rupeesToPaise(v.amount ?? "");
-              if (!amount) return word(w.lang, "pAmount");
-              if ((sheet === "bills" || sheet === "returned") && amount > pending) return `${word(w.lang, "pTooMuch")} ${rs(pending)}`;
-              return (await w.add(staffEvent(sheet, staff, amount, v.account ?? "", v.note ?? "", NOTE), v.date)) ? null : word(w.lang, "failed");
-            }} />
-        </Sheet>
-      ) : null}
-    </>
-  );
 }
 
 /** Edit and delete for one entry, shown inside its open row. */

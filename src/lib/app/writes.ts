@@ -14,6 +14,7 @@ import type { StaffAction } from "./core/staff.ts";
 import { staffPlan } from "./core/staff.ts";
 import type { OEntry } from "./overview.ts";
 import { tagsOf, tagValue } from "./books.ts";
+import { cleanExtra } from "./business.ts";
 import { isBusiness, rupeesToPaise, tagsFor, type PackId, type Profile } from "./profiles.ts";
 
 export type LineItems = Array<Record<string, unknown>>;
@@ -38,6 +39,7 @@ export async function uuid5(name: string, namespace: string): Promise<string> {
 export const FEE_NAMESPACE = "6f1e2b7c-3a4d-5e8f-9a0b-1c2d3e4f5a6b";
 export const DAIRY_NAMESPACE = "5b0c2f0e-6d0a-4b8e-9a54-2f3c7d1e8a60";
 export const PATTI_NAMESPACE = "8a3d5c1e-7b2f-5d4a-9c6e-0f1a2b3c4d5e";
+export const RENT_NAMESPACE = "b4d6f0a2-1c3e-5a57-9b8d-7e6f5a4b3c21";
 export const recordId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /* ---- entries ---- */
@@ -62,7 +64,7 @@ const asEvent = (e: WEntry, now: string): WEvent => ({
 });
 export const removeItem = (e: WEntry, now: string): PushItem => ({ isDeleted: true, event: asEvent(e, now) });
 
-export interface EntryPatch { amount: number; accountId?: string; counterAccountId?: string; borrowLendId?: string; categoryId?: string; note: string; day: string }
+export interface EntryPatch { amount: number; accountId?: string; counterAccountId?: string; borrowLendId?: string; categoryId?: string; note: string; day: string; tags?: string[] }
 /** The corrected entry and the old one it replaces. What the form does not show (a truck, a trip, a crop) stays on it. */
 export function editItems(old: WEntry, p: EntryPatch, o: { id: string; now: string; today: string; oldDay: string }): PushItem[] {
   const was = asEvent(old, o.now);
@@ -71,14 +73,14 @@ export function editItems(old: WEntry, p: EntryPatch, o: { id: string; now: stri
   const event: WEvent = {
     ...kept, id: o.id, amount: p.amount, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.counterAccountId ? { counterAccountId: p.counterAccountId } : {}),
     ...(p.borrowLendId ? { borrowLendId: p.borrowLendId } : {}), ...(p.categoryId ? { categoryId: p.categoryId } : {}), note: p.note.trim().slice(0, 500),
-    tags: moved ? was.tags.map((t) => (t === `cust:${old.borrowLendId}` ? `cust:${p.borrowLendId}` : t)) : was.tags,
+    tags: p.tags ?? (moved ? was.tags.map((t) => (t === `cust:${old.borrowLendId}` ? `cust:${p.borrowLendId}` : t)) : was.tags),
     // The same day keeps its own time, so its place among that day's entries does not change.
     occurredAt: p.day === o.oldDay ? old.occurredAt : timeOf(p.day, o.today, o.now),
   };
   return [{ isDeleted: false, event }, { isDeleted: true, event: was, supersededByEventId: o.id }];
 }
 
-const FREE = /^(prof|cust|veh|trip|crop|cost|site|bkg|staff|pay):/;
+const FREE = /^(prof|cust|veh|trip|crop|cost|site|bkg|staff|pay|con|mon):/;
 const TYPES = ["income", "expense", "lend", "lend_repayment", "borrow", "borrow_repayment", "transfer"];
 /**
  * Whether an entry can be changed by itself. A trip, a site or a booking adds its money up from its entries,
@@ -87,17 +89,18 @@ const TYPES = ["income", "expense", "lend", "lend_repayment", "borrow", "borrow_
 export const canEdit = (e: WEntry): boolean => TYPES.includes(e.type) && !(e.lineItems && e.lineItems.length > 0) && tagsOf(e.tags).every((t) => t === "book:shop" || FREE.test(t)) && tagValue(e.tags, "sbill:") === null;
 
 /* ---- staff ---- */
-export function staffEvent(action: StaffAction, staff: { id: string; name: string }, amount: number, accountId: string, note: string, words: Record<StaffAction, string>): Planned {
+/** S114: `vehicleId` is the truck it was for, so the truck's account has it too. A shop worker's pay is staff salary, a driver's is driver pay. */
+export function staffEvent(action: StaffAction, staff: { id: string; name: string; role?: string }, amount: number, accountId: string, note: string, words: Record<StaffAction, string>, vehicleId = ""): Planned {
   const plan = staffPlan(action);
-  const category = action === "salary" ? "expense-vehicle-driver-pay" : action === "bhatta" ? "expense-vehicle-driver-daily-allowance" : "";
+  const category = action === "salary" ? (staff.role === "other" ? "expense-shop-expenses-staff-salary" : "expense-vehicle-driver-pay") : action === "bhatta" ? "expense-vehicle-driver-daily-allowance" : "";
   return {
     type: plan.type, amount, ...(plan.needsAccount ? { accountId } : {}), ...(plan.linked ? { borrowLendId: staff.id } : {}), ...(category ? { categoryId: category } : {}),
-    note: note.trim() || `${words[action]} - ${staff.name}`, tags: ["book:shop", `staff:${staff.id}`, ...(plan.payTag ? [`pay:${plan.payTag}`] : [])],
+    note: note.trim() || `${words[action]} - ${staff.name}`, tags: ["book:shop", ...(vehicleId ? [`veh:${vehicleId}`] : []), `staff:${staff.id}`, ...(plan.payTag ? [`pay:${plan.payTag}`] : [])],
   };
 }
 
 /* ---- supply bills ---- */
-export interface BillInput { id?: string; date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; tripId?: string; keptPaise?: number }
+export interface BillInput { id?: string; date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; challan?: string; extra?: Record<string, string>; tripId?: string; keptPaise?: number }
 type Raw = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const money = (l: BillInput): number | null => { const q = Number(l.quantity.replace(/,/g, "")); const r = Number(l.rate.replace(/,/g, "")); return q > 0 && r > 0 ? Math.round((Math.round(q * 1000) * Math.round(r * 100)) / 1000) : null; };
@@ -106,7 +109,7 @@ export const inputPaise = (l: BillInput): number => money(l) ?? l.keptPaise ?? 0
 /** A bill's rows as the form shows them. */
 export function billInputs(lines: unknown): BillInput[] {
   return (Array.isArray(lines) ? (lines as Raw[]) : []).filter((l) => l && typeof l === "object").map((l) => {
-    const row: BillInput = { id: text(l.id), date: text(l.date), rst: text(l.rst), vehicle: text(l.vehicle), place: text(l.place), material: text(l.material), quantity: text(l.quantity), unit: text(l.unit) || "ton", rate: text(l.rate), ...(text(l.tripId) ? { tripId: text(l.tripId) } : {}) };
+    const row: BillInput = { id: text(l.id), date: text(l.date), rst: text(l.rst), vehicle: text(l.vehicle), place: text(l.place), material: text(l.material), quantity: text(l.quantity), unit: text(l.unit) || "ton", rate: text(l.rate), challan: text(l.challan), extra: Object.fromEntries(Object.entries((l.extra && typeof l.extra === "object" ? l.extra : {}) as Raw).map(([k, v]) => [k, text(v)])), ...(text(l.tripId) ? { tripId: text(l.tripId) } : {}) };
     const own = Math.round(Number(text(l.amount).replace(/,/g, "")) * 100);
     return money(row) === null && own > 0 ? { ...row, keptPaise: own } : row;
   });
@@ -116,8 +119,8 @@ export function billLines(raw: unknown, inputs: readonly BillInput[], newId: () 
   const old = new Map((Array.isArray(raw) ? (raw as Raw[]) : []).filter((l) => l && typeof l === "object").map((l) => [text(l.id), l]));
   return inputs.filter((l) => inputPaise(l) > 0).map((l) => {
     const before = l.id ? old.get(l.id) : undefined;
-    const row: Raw = { extra: {}, ...(before ?? {}), id: before ? l.id : newId(), date: l.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton", rate: l.rate.trim(), amount: (inputPaise(l) / 100).toFixed(2) };
-    for (const [k, v] of [["rst", l.rst.trim()], ["vehicle", l.vehicle.trim().toUpperCase()], ["place", l.place.trim()], ["tripId", l.tripId ?? ""]] as const) { if (v) row[k] = v; else delete row[k]; }
+    const row: Raw = { ...(before ?? {}), extra: l.extra ? cleanExtra(l.extra) : before?.extra ?? {}, id: before ? l.id : newId(), date: l.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton", rate: l.rate.trim(), amount: (inputPaise(l) / 100).toFixed(2) };
+    for (const [k, v] of [["rst", l.rst.trim()], ["challan", l.challan === undefined ? text(before?.challan) : l.challan.trim()], ["vehicle", l.vehicle.trim().toUpperCase()], ["place", l.place.trim()], ["tripId", l.tripId ?? ""]] as const) { if (v) row[k] = v; else delete row[k]; }
     // A changed quantity no longer agrees with the slip's own weights.
     if (before && text(before.quantity) !== row.quantity) { delete row.gross; delete row.tare; }
     return row;
