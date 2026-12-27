@@ -9,16 +9,18 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { X } from "lucide-react";
 
 import type { Planned, PushItem, WEntry } from "@/lib/app/writes";
+import type { AccountInput } from "@/lib/app/core/account";
 import type { OParty } from "@/lib/app/overview";
 import { formatRupees, type Profile } from "@/lib/app/profiles";
 import { word, type Lang } from "@/lib/app/words";
 import { button, primary } from "./details";
+import { AccountOptions } from "./pieces";
 import { field, type EntrySource, type EntryStart } from "./entry";
 
 export type PartyKind = "customer" | "supplier" | "person";
-export interface StaffRow { id: string; name: string; phone: string; role: string; vehicleId: string; salary: string; since: string; past: Array<{ until: string; salary: string }> }
+export interface StaffRow { id: string; name: string; phone: string; role: string; vehicleId: string; salary: string; cashId: string; since: string; past: Array<{ until: string; salary: string }> }
 export interface Work {
-  lang: Lang; profile: Profile; today: string; accounts: ReadonlyArray<{ id: string; name: string; type?: string; currentBalance: number }>; people: readonly OParty[]; staff: readonly StaffRow[]; staffIds: ReadonlySet<string>; vehicles: ReadonlyArray<{ id: string; number: string }>;
+  lang: Lang; profile: Profile; today: string; /** Every account; a driver's pocket carries whose it is. */ accounts: ReadonlyArray<{ id: string; name: string; type?: string; institutionName?: string; currentBalance: number; driverId?: string }>; people: readonly OParty[]; staff: readonly StaffRow[]; staffIds: ReadonlySet<string>; vehicles: ReadonlyArray<{ id: string; number: string }>;
   entries: readonly WEntry[]; partial: boolean; businessName: string;
   file: (name: string) => unknown;
   /** Changes one of the business's files on the server's newest copy; false when refused. */
@@ -29,7 +31,13 @@ export interface Work {
   /** Writes an entry that must exist once. `id(n)` is its id the nth time round: an id already used by an entry since deleted cannot be used again. */
   addOnce: (p: Planned, day: string, id: (n: number) => Promise<string>, isThere: (e: WEntry) => boolean) => Promise<boolean>;
   addCategory: EntrySource["addCategory"];
+  /** The id of a driver's pocket, opened the first time it is needed; null when refused. */
+  pocket: (staffId: string) => Promise<string | null>;
+  /** One customer's entries, bills and trips, ready for their hisaab. */
+  book: (customerId: string) => AccountInput;
   addParty: (name: string, phone: string, kind: PartyKind) => Promise<string | null>;
+  /** Photos of papers. `add` gives the sentence that says what went wrong, or null. */
+  photos: { read: (file: string) => Promise<string | null>; add: (owner: string, files: readonly File[], label?: string) => Promise<string | null>; remove: (owner: string, file: string) => Promise<boolean> };
   /** Opens the entry form, filled in. */
   write: (s: EntryStart) => void;
   reload: () => void; open: (kind: "person" | "crop" | "booking" | "site" | "job" | "account", id: string) => void; print: (html: string) => void;
@@ -89,7 +97,7 @@ function PartyField({ f, value, onChange }: { f: Field; value: string; onChange:
 /** Fields, then one button. `onSave` returns null when it is done, or the sentence that says what is wrong. */
 export function ActionForm({ fields, start = {}, label, onSave, onDone, below, danger }: { fields: Field[]; start?: Values; label?: string; onSave: (v: Values) => Promise<string | null>; onDone?: () => void; below?: (v: Values) => ReactNode; danger?: boolean }) {
   const w = useWork(); const t = useSay();
-  const only = w.accounts.length === 1 ? w.accounts[0]?.id ?? "" : "";
+  const own = w.accounts.filter((a) => !a.driverId); const only = own.length === 1 ? own[0]?.id ?? "" : "";
   const [v, setV] = useState<Values>(() => ({ ...Object.fromEntries(fields.map((f) => [f.k, f.type === "account" ? only : f.type === "select" && !f.optional ? f.options?.[0]?.[0] ?? "" : ""])), ...start }));
   const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const shown = fields.filter((f) => !f.show || f.show(v));
@@ -113,7 +121,7 @@ export function ActionForm({ fields, start = {}, label, onSave, onDone, below, d
           return (
             <label key={f.k} className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${f.wide || f.type === "party" ? "col-span-2" : ""}`}>{f.label}{f.optional ? ` (${t("optional", "zaroori nahi", "ज़रूरी नहीं")})` : ""}
               {f.type === "select" ? <select {...common} className={field}>{f.optional ? <option value="">-</option> : null}{(f.options ?? []).map(([x, l]) => <option key={x} value={x}>{l}</option>)}</select>
-                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option>{w.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} /></select>
                   : f.type === "party" ? <PartyField f={f} value={v[f.k] ?? ""} onChange={(x) => set(f.k, x)} />
                     : <input {...common} type={f.type === "date" ? "date" : f.type === "month" ? "month" : "text"} max={f.max} inputMode={f.type === "money" || f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined} maxLength={f.type === "phone" ? 15 : 120} autoComplete="off" className={field} />}
               {f.hint ? <span className="text-xs">{f.hint}</span> : null}

@@ -47,15 +47,16 @@ test("a web supply bill: numbered by financial year, total on the customer's kha
   assert.equal("accountId" in body.items[0]!.event, false);
 });
 
-test("driver advance on a web trip, as the app books it", () => {
+test("driver advance on a web trip", () => {
   assert.equal(tripProblem({ ...base, advance: "2000" }), "advanceNeedsDriver");
   assert.equal(tripProblem({ ...base, advance: "2000", driverId: "d1" }), "account");
-  const { trip, entries } = buildTrip({ ...base, advance: "2000", driverId: "d1", accountId: "acc" }, 1, truck, "tx");
+  const { trip, entries } = buildTrip({ ...base, advance: "2000", driverId: "d1", advanceFrom: "acc", pocketId: "pock" }, 1, truck, "tx");
   assert.equal(trip.driverId, "d1");
-  const adv = entries.find((e) => e.note.startsWith("Driver advance"))!;
+  const adv = entries.find((e) => e.note.startsWith("Trip money to driver"))!;
   assert.equal(adv.amount, 200000);
   assert.equal(adv.accountId, "acc");
-  assert.equal(adv.borrowLendId, "d1");
+  // S117: into the driver's pocket, so it is not a cost until it is spent.
+  assert.deepEqual([adv.type, adv.counterAccountId, adv.borrowLendId], ["transfer", "pock", undefined]);
   assert.ok(adv.tags.includes("staff:d1"));
 });
 
@@ -73,4 +74,12 @@ test("bill from finished, unbilled trips", () => {
   assert.equal(line.place, "Patna");
   const { bill } = buildBill({ date: "2026-12-18", customerId: "c1", customerName: "S", notes: "", lines: [line] }, 1, shop, "b1");
   assert.equal(bill.lines[0]!.tripId, "a");
+});
+
+test("S116: part of the freight in hand: all of it is their due, what they gave comes off it", () => {
+  const part = { ...base, freightMode: "part" as const, freight: "61225", got: "50,000", accountId: "cash" };
+  assert.equal(tripProblem(part), null);
+  assert.deepEqual([tripProblem({ ...part, got: "" }), tripProblem({ ...part, got: "61225" }), tripProblem({ ...part, customerId: "" }), tripProblem({ ...part, accountId: "" })], ["got", "got", "creditNeedsCustomer", "account"]);
+  const { entries } = buildTrip(part, 3, truck, "x");
+  assert.deepEqual(entries.map((e) => [e.type, e.amount, e.accountId, e.tags.includes("trip:x")]), [["lend", 6122500, undefined, true], ["lend_repayment", 5000000, "cash", false]]);
 });

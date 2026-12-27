@@ -31,6 +31,13 @@ export function CategoryField({ lang, packId, kind, value, typed, onValue, onTyp
   );
 }
 
+/** The accounts to choose from: the owner's own, then the drivers' pockets. `drivers` may include one whose pocket is not open yet, as "drv:<id>". */
+export function AccountOptions({ lang, accounts, drivers = [] }: { lang: Lang; accounts: ReadonlyArray<{ id: string; name: string; driverId?: string }>; drivers?: ReadonlyArray<{ id: string; name: string }> }) {
+  const mine = accounts.filter((a) => !a.driverId); const pockets = accounts.filter((a) => a.driverId); const more = drivers.filter((d) => !pockets.some((a) => a.driverId === d.id));
+  const list = mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>);
+  return pockets.length + more.length === 0 ? <>{list}</> : <><optgroup label={word(lang, "withMe")}>{list}</optgroup><optgroup label={word(lang, "withDriver")}>{pockets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}{more.map((d) => <option key={d.id} value={`drv:${d.id}`}>{d.name} ({word(lang, "driver")})</option>)}</optgroup></>;
+}
+
 export type OwnRow = { k: string; v: string };
 export const toRows = (extra: unknown): OwnRow[] => Object.entries(extra && typeof extra === "object" && !Array.isArray(extra) ? (extra as Record<string, unknown>) : {}).map(([k, v]) => ({ k, v: String(v ?? "") }));
 export const fromRows = (rows: readonly OwnRow[]): Record<string, string> => Object.fromEntries(rows.filter((r) => r.k.trim() && r.v.trim()).map((r) => [r.k.trim(), r.v.trim()]));

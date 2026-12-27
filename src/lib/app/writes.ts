@@ -64,14 +64,14 @@ const asEvent = (e: WEntry, now: string): WEvent => ({
 });
 export const removeItem = (e: WEntry, now: string): PushItem => ({ isDeleted: true, event: asEvent(e, now) });
 
-export interface EntryPatch { amount: number; accountId?: string; counterAccountId?: string; borrowLendId?: string; categoryId?: string; note: string; day: string; tags?: string[] }
+export interface EntryPatch { /** Only when the entry was written as the wrong kind. */ type?: string; amount: number; accountId?: string; counterAccountId?: string; borrowLendId?: string; categoryId?: string; note: string; day: string; tags?: string[] }
 /** The corrected entry and the old one it replaces. What the form does not show (a truck, a trip, a crop) stays on it. */
 export function editItems(old: WEntry, p: EntryPatch, o: { id: string; now: string; today: string; oldDay: string }): PushItem[] {
   const was = asEvent(old, o.now);
   const { accountId: _a, counterAccountId: _c, borrowLendId: _b, categoryId: _k, ...kept } = was;
   const moved = p.borrowLendId !== undefined && p.borrowLendId !== old.borrowLendId;
   const event: WEvent = {
-    ...kept, id: o.id, amount: p.amount, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.counterAccountId ? { counterAccountId: p.counterAccountId } : {}),
+    ...kept, id: o.id, type: p.type ?? old.type, amount: p.amount, ...(p.accountId ? { accountId: p.accountId } : {}), ...(p.counterAccountId ? { counterAccountId: p.counterAccountId } : {}),
     ...(p.borrowLendId ? { borrowLendId: p.borrowLendId } : {}), ...(p.categoryId ? { categoryId: p.categoryId } : {}), note: p.note.trim().slice(0, 500),
     tags: p.tags ?? (moved ? was.tags.map((t) => (t === `cust:${old.borrowLendId}` ? `cust:${p.borrowLendId}` : t)) : was.tags),
     // The same day keeps its own time, so its place among that day's entries does not change.
@@ -80,7 +80,7 @@ export function editItems(old: WEntry, p: EntryPatch, o: { id: string; now: stri
   return [{ isDeleted: false, event }, { isDeleted: true, event: was, supersededByEventId: o.id }];
 }
 
-const FREE = /^(prof|cust|veh|trip|crop|cost|site|bkg|staff|pay|con|mon):/;
+const FREE = /^(prof|cust|veh|trip|crop|cost|site|bkg|staff|pay|con|mon|with):/;
 const TYPES = ["income", "expense", "lend", "lend_repayment", "borrow", "borrow_repayment", "transfer"];
 /**
  * Whether an entry can be changed by itself. A trip, a site or a booking adds its money up from its entries,

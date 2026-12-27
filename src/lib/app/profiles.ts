@@ -17,7 +17,7 @@ export const isBusiness = (p: Profile) => BUSINESS.includes(p.packId);
 export const isLegacy = (p: Profile) => LEGACY.includes(p.id);
 
 const TYPE_NAMES: Record<PackId, string> = {
-  kirana: "Shop", thela: "Cart / stall", transport: "Transport", general: "Business", salaried: "Personal", student: "Student", freelance: "Freelance", service: "Service", maker: "Workshop", dairy: "Dairy", contractor: "Contractor", medical: "Medical store", mobile: "Mobile shop", garment: "Cloth shop", dhaba: "Dhaba / hotel", wholesale: "Wholesale", hardware: "Hardware", gym: "Gym / classes", coaching: "Coaching / school", rental: "Rent / PG", farmer: "Farming", homemaker: "Home", pensioner: "Pension", driver: "Auto / taxi / delivery", hotel: "Hotel / lodge", events: "Tent / catering / events", jeweller: "Jeweller", aadhat: "Commission agent",
+  kirana: "Shop", thela: "Cart / stall", transport: "Truck transport", general: "Business", salaried: "Personal", student: "Student", freelance: "Freelance", service: "Service", maker: "Workshop", dairy: "Dairy", contractor: "Contractor", medical: "Medical store", mobile: "Mobile shop", garment: "Cloth shop", dhaba: "Dhaba / hotel", wholesale: "Wholesale", hardware: "Hardware", gym: "Gym / classes", coaching: "Coaching / school", rental: "Rent / PG", farmer: "Farming", homemaker: "Home", pensioner: "Pension", driver: "Auto / taxi / delivery", hotel: "Hotel / lodge", events: "Tent / catering / events", jeweller: "Jeweller", aadhat: "Commission agent",
 };
 export const profileName = (p: Profile) => p.name?.trim() || TYPE_NAMES[p.packId] || "Profile";
 

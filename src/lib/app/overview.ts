@@ -5,6 +5,7 @@
  * same rules as the app's Home. Pure; tested in overview.test.ts.
  */
 import { parseMarks } from "./attendance.ts";
+import { papersDue, parseVehicles, WARN_DAYS } from "./vehicles.ts";
 import { records, text } from "./safe.ts";
 import { dueOf, readTerms } from "./staffTags.ts";
 import { bookingMoney, parseBookings } from "./bookings.ts";
@@ -76,7 +77,7 @@ export function whatsappUrl(phone: string | undefined, message: string): string 
 
 /* ---- what the business needs today ---- */
 
-export type NeedKey = "feesDue" | "feesCharge" | "jobsLate" | "jobsReady" | "jobsOpen" | "hazri" | "wages" | "sites" | "arriving" | "bookingDue" | "milkBill" | "milkToday" | "trips" | "workLate" | "work" | "low" | "salary";
+export type NeedKey = "feesDue" | "feesCharge" | "jobsLate" | "jobsReady" | "jobsOpen" | "hazri" | "wages" | "sites" | "arriving" | "bookingDue" | "milkBill" | "milkToday" | "trips" | "workLate" | "work" | "low" | "salary" | "papersOver" | "papersSoon";
 export interface Need { key: NeedKey; tone: "bad" | "warn" | "good" | "plain"; count: number; paise: number; tab: string }
 
 /** `file(name)` is a file of the open profile, as synced. One that cannot be read leaves out its own line only. */
@@ -123,6 +124,8 @@ export function needsOf(packId: string, file: (name: string) => unknown, entries
     add("salary", "bad", "Attendance", due.length, due.reduce((a, b) => a + b, 0));
   });
   if (packId === "transport") safely(() => {
+    const papers = parseVehicles(file("vehicles.json")).flatMap((v) => papersDue(v, today));
+    add("papersOver", "bad", "Vehicles", papers.filter((p) => p.daysLeft < 0).length); add("papersSoon", "warn", "Vehicles", papers.filter((p) => p.daysLeft >= 0 && p.daysLeft <= WARN_DAYS).length);
     const trips = (file("trips.json") as { trips?: unknown } | null)?.trips;
     add("trips", "plain", "Trips", Array.isArray(trips) ? trips.filter((t) => (t as { status?: unknown } | null)?.status === "open").length : 0);
   });
@@ -151,7 +154,8 @@ export const needsAccount = (kind: EntryKind, business: boolean): boolean => !((
 export function entryProblem(d: EntryDraft, business: boolean, pendingPaise = 0): EntryProblem | null {
   if (!d.amountPaise || d.amountPaise <= 0) return "amount";
   if (d.kind !== "income" && d.kind !== "expense" && !d.partyId) return "person";
-  if ((d.kind === "back" || d.kind === "paid") && d.amountPaise > pendingPaise) return "tooMuch";
+  // S115: a business customer may pay before the goods go: what is over their due is their advance.
+  if ((d.kind === "paid" || (d.kind === "back" && !business)) && d.amountPaise > pendingPaise) return "tooMuch";
   if (needsAccount(d.kind, business) && !d.accountId) return "account";
   return null;
 }

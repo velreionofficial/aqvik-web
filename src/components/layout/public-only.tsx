@@ -10,6 +10,6 @@ import { usePathname } from "next/navigation";
  */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "/";
-  const signedIn = (path === "/app" || path.startsWith("/app/")) && !path.startsWith("/app/login");
+  const signedIn = (path === "/app" || path.startsWith("/app/")) && !/^\/app\/(login|signup|reset)/.test(path);
   return signedIn ? null : <>{children}</>;
 }

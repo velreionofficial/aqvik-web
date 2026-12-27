@@ -2,7 +2,7 @@
 
 /** The signed-in website's first page, Entries and People (S109). The figures come from lib/app/overview. */
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Info, MessageCircle, Plus, Search, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Info, MessageCircle, Plus, Search, TriangleAlert, type LucideIcon, Camera } from "lucide-react";
 
 import { categoryLabel, categoryName } from "@/lib/app/categories";
 import { tagValue } from "@/lib/app/books";
@@ -99,7 +99,7 @@ const comesIn = (type: string) => type === "income" || type === "lend_repayment"
 export type DetailKind = "person" | "vehicle" | "trip" | "account" | "crop" | "booking" | "site" | "job";
 export interface Look { account: (id: string) => string; vehicle: (id: string) => string; trip: (id: string) => string; person: (id: string) => string; open: (kind: DetailKind, id: string) => void; remove: (e: OEntry) => Promise<boolean>;
   /** What can be done to one entry besides deleting it. */
-  edit: (e: OEntry) => ReactNode; photos: Record<string, Array<{ file: string }>>; onPhoto: (file: string) => void }
+  edit: (e: OEntry) => ReactNode; /** How many photos an entry has, and the strip that shows them. */ photoCount: (id: string) => number; photos: (id: string) => ReactNode }
 export const LookContext = createContext<Look | null>(null);
 
 /** A name that opens its own page. */
@@ -125,7 +125,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
   const title = (bought && forWhat) || (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || e.note || forWhat || typeWord(lang, e.type);
   const under = [typeWord(lang, e.type), title !== forWhat ? forWhat : "", e.note && title !== e.note ? e.note : ""].filter((x) => x && x !== title).join(" · ");
   const vehicle = tagValue(e.tags, "veh:"); const trip = tagValue(e.tags, "trip:"); const crew = tagValue(e.tags, "staff:");
-  const photos = look?.photos[e.id] ?? [];
+  const photoCount = look?.photoCount(e.id) ?? 0;
   const Icon = inside ? ArrowDownLeft : ArrowUpRight;
   const when = new Date(e.occurredAt);
   const facts: Array<[WordKey, ReactNode]> = [
@@ -144,15 +144,16 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
     <li className="border-t border-hairline first:border-0">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-white/[0.02]">
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"><Icon className={`size-4 ${neutral ? "text-muted" : inside ? "text-emerald-400" : "text-orange-400"}`} /></span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{title}</span><span className="block truncate text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</span></span>
+        <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-sm"><span className="truncate">{title}</span>{photoCount > 0 ? <Camera role="img" aria-label={`${w("photo")}: ${photoCount}`} className="size-3.5 shrink-0 text-muted-dim" /> : null}</span><span className="block truncate text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</span></span>
         <span className="shrink-0 text-right text-sm font-medium tabular-nums">{neutral ? "" : inside ? "+" : "−"}{formatRupees(e.amount)}{right}</span>
         <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-dim transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
       {open ? (
         <div className="mb-3 rounded-xl bg-white/[0.03] p-3 text-sm sm:ml-12">
           <dl className="grid gap-x-6 gap-y-1.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex min-h-8 min-w-0 items-center gap-3"><dt className="w-24 shrink-0 text-muted">{w(k).replace(/ \(.*/, "").replace("?", "")}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}</dl>
+          {look ? <div className="mt-3">{look.photos(e.id)}</div> : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {photos.map((x, i) => <button key={x.file} type="button" className={small} onClick={() => look?.onPhoto(x.file)}>{w("photo")} {i + 1}</button>)}
+            
             {!look ? null : !canEdit(e) ? <p className="text-xs text-muted">{w("linked")}</p>
               : ask ? <><p className="w-full text-xs">{w("delSure")}</p><button type="button" disabled={busy} onClick={() => void remove()} className={`${small} !border-red-400/50 text-red-300`}>{w("delYes")}</button><button type="button" disabled={busy} onClick={() => setAsk(false)} className={small}>{w("no")}</button></>
                 : <>{look.edit(e)}<button type="button" onClick={() => setAsk(true)} className={`${small} text-muted`}>{w("del")}</button></>}
@@ -165,8 +166,8 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
 }
 
 export interface HomeProps {
-  lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; accounts: ReadonlyArray<{ id: string; name: string; currentBalance: number }>;
-  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void;
+  lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; /** Staff the owner owes: salary, or their own money spent. */ owed: OParty[]; accounts: ReadonlyArray<{ driverId?: string; id: string; name: string; currentBalance: number }>;
+  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void; /** The first steps of a new business; null when they are done. */ setup: ReactNode;
 }
 /** The pages where something can be made on the website, as buttons on Home. */
 const MAKE: ReadonlyArray<[Tab, WordKey]> = [["Trips", "newTrip"], ["Bills", "makeBill"], ["Job cards", "newJob"], ["Client work", "newWork"], ["Sites", "markHazri"], ["Attendance", "markHazri"]];
@@ -182,12 +183,15 @@ export function HomePage(p: HomeProps) {
   const left = (now?.inPaise ?? 0) - (now?.outPaise ?? 0);
   const leftBefore = (before?.inPaise ?? 0) - (before?.outPaise ?? 0);
   const change = left > 0 && leftBefore > 0 ? changePercent(left, leftBefore) : null;
-  const balance = p.accounts.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
+  const pockets = p.accounts.filter((a) => a.driverId).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
+  const balance = p.accounts.filter((a) => !a.driverId).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
   // An advance to a driver is not a customer's udhaar: the app leaves staff out, so this does.
   const outside = p.parties.filter((x) => !p.staffIds.has(x.id));
-  const get = duesOf(outside, "toGet"); const give = duesOf(outside, "toGive");
+  const get = duesOf(outside, "toGet"); const give = duesOf([...outside, ...p.owed], "toGive");
   const day = dayFlow(p.entries, p.today);
-  const needs = needsOf(p.profile.packId, p.file, p.entries, Object.fromEntries(p.parties.map((x) => [x.id, x.netPaise ?? 0])), p.today, p.partial ? p.entries.reduce((d, e) => { const x = dayOf(e.occurredAt); return x && x < d ? x : d; }, p.today) : "");
+  const needs = needsOf(p.profile.packId, p.file, p.entries, Object.fromEntries(p.parties.map((x) => [x.id, x.netPaise ?? 0])), p.today, p.partial ? p.entries.reduce((d, e) => { const x = dayOf(e.occurredAt); return x && x < d ? x : d; }, p.today) : "")
+    // S120: the first business keeps its files with Personal, so its staff salary turned up on the Personal page. Only what has a page here is shown.
+    .filter((n) => p.tabs.some((t) => t === n.tab));
   const spent = spending(p.entries, month); const spentAll = spent.reduce((s, x) => s + x.paise, 0);
   const names = new Map(p.parties.map((x) => [x.id, x.name]));
   const data = bars(p.entries, p.today, span, (m) => monthWord(lang, m));
@@ -196,10 +200,10 @@ export function HomePage(p: HomeProps) {
   const tile = "min-w-0 rounded-2xl border border-hairline bg-surface p-4 text-left";
 
   const tiles: Array<[string, string, string, Tab]> = [
-    [w("cash"), signed(balance), `${p.accounts.length} ${w("accounts").toLowerCase()}`, "Entries"],
+    [w("cash"), signed(balance), pockets !== 0 ? `${signed(pockets)} ${w("withDrivers")}` : `${p.accounts.length} ${p.accounts.length === 1 ? w("account").toLowerCase() : w("accounts").toLowerCase()}`, "Accounts"],
     [w(left < 0 ? "over" : "left"), whole(Math.abs(left)), change !== null ? changeWord(lang, change) : `${w("in")} ${whole(now?.inPaise ?? 0)}`, "Report"],
     [w("toGet"), whole(get.totalPaise), get.people.length ? people(lang, get.people.length) : w("nobody"), "Customers"],
-    [w("toGive"), whole(give.totalPaise), give.people.length ? people(lang, give.people.length) : w("nobodyGive"), "Customers"],
+    [w("toGive"), whole(give.totalPaise), give.people.length ? people(lang, give.people.length) : w("nobodyGive"), give.people.length > 0 && give.people.every((x) => x.partyType === "staff") && p.tabs.includes("Attendance") ? "Attendance" : "Customers"],
   ];
   return (
     <div className="grid gap-4 lg:gap-5">
@@ -220,6 +224,9 @@ export function HomePage(p: HomeProps) {
       </div>
 
       {makes.length > 0 ? <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">{makes.map(([t, k]) => <button key={t} type="button" onClick={() => p.onTab(t)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface px-4 text-sm hover:bg-surface-raised"><Plus aria-hidden="true" className="size-4 text-primary" />{w(k)}</button>)}</div> : null}
+
+      {p.setup}
+      {p.accounts.length === 0 && !p.setup ? <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/50 bg-primary/10 p-4 text-sm"><span className="min-w-0 flex-1 basis-60">{w("firstAccount")}</span><button type="button" onClick={() => p.onTab("Accounts")} className="min-h-11 rounded-xl bg-primary px-4 font-medium text-black">{w("addAccount")}</button></div> : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-5">
         <div className="grid min-w-0 gap-4 lg:gap-5">
@@ -252,6 +259,8 @@ export function HomePage(p: HomeProps) {
           <Panel title={w("whoOwes")} action={<button type="button" className={link} onClick={() => p.onTab("Customers")}>{w("seeAll")}</button>}>
             {get.people.length === 0 ? <Empty>{w("noDues")}</Empty> : <ul>{get.people.slice(0, 5).map((x) => <DueRow key={x.id} x={x} narrow due={x.duePaise} lang={lang} business={p.businessName} onOpen={() => p.onPerson(x.id)} onReceived={() => p.onEntry({ kind: "back", partyId: x.id })} />)}</ul>}
           </Panel>
+
+          {give.people.length > 0 ? <Panel title={w("owes")}><ul>{give.people.slice(0, 5).map((x) => <li key={x.id} className="flex items-center gap-3 border-t border-hairline py-2.5 first:border-0"><button type="button" onClick={() => p.onPerson(x.id)} className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"><span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:underline">{x.name}</span><span className="block text-xs text-muted">{x.partyType === "staff" ? w("salaryWord") : x.partyType === "supplier" ? w("supplier") : ""}</span></span><span className="shrink-0 text-sm font-medium tabular-nums">{formatRupees(x.duePaise)}</span></button><button type="button" onClick={() => p.onPerson(x.id)} className="min-h-10 rounded-lg border border-hairline-strong px-3 text-xs hover:bg-white/5">{w("payNow")}</button></li>)}</ul></Panel> : null}
 
           <Panel title={w("spent")}>
             {spent.length === 0 ? <Empty>{w("noSpend")}</Empty> : (
@@ -316,20 +325,13 @@ export function Heading({ title, action }: { title: string; action?: ReactNode }
   return <div className="flex min-h-11 items-center justify-between gap-3"><h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>{action}</div>;
 }
 
-export function PeoplePage({ lang, title, profile, parties, businessName, onEntry, onPerson, addPerson, onDone }: { lang: Lang; title: string; profile: Profile; parties: OParty[]; businessName: string; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; addPerson: EntrySource["addPerson"]; onDone: () => void }) {
+export function PeoplePage({ owed, lang, title, profile, parties, businessName, onEntry, onPerson, form }: { owed: OParty[]; lang: Lang; title: string; profile: Profile; parties: OParty[]; businessName: string; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; /** The form that adds someone. */ form: ReactNode }) {
   const [q, setQ] = useState(""); const [side, setSide] = useState<"all" | "toGet" | "toGive">("all");
-  const [name, setName] = useState(""); const [phone, setPhone] = useState(""); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const w = (k: WordKey) => word(lang, k);
-  const get = duesOf(parties, "toGet"); const give = duesOf(parties, "toGive");
+  const get = duesOf(parties, "toGet"); const give = duesOf([...parties, ...owed], "toGive");
   const find = q.trim().toLowerCase();
-  const base: OParty[] = side === "all" ? [...parties].sort((a, b) => Math.abs(b.netPaise ?? 0) - Math.abs(a.netPaise ?? 0) || a.name.localeCompare(b.name)) : side === "toGet" ? get.people : give.people;
+  const base: OParty[] = side === "all" ? [...parties, ...owed].sort((a, b) => Math.abs(b.netPaise ?? 0) - Math.abs(a.netPaise ?? 0) || a.name.localeCompare(b.name)) : side === "toGet" ? get.people : give.people;
   const list = base.filter((x) => find === "" || x.name.toLowerCase().includes(find) || (x.phone ?? "").includes(find));
-  async function add() {
-    if (name.trim().length < 2) { setMsg(w("pPerson")); return; }
-    setBusy(true); setMsg(null);
-    try { if (await addPerson(name.trim(), phone.trim())) { setName(""); setPhone(""); setMsg(w("added")); onDone(); } else setMsg(w("failed")); }
-    catch { setMsg(w("offline")); } finally { setBusy(false); }
-  }
   return (
     <div className="grid gap-4">
       <Heading title={title} />
@@ -342,17 +344,12 @@ export function PeoplePage({ lang, title, profile, parties, businessName, onEntr
           <Panel>
             {list.length === 0 ? <Empty>{w("noMatch")}</Empty> : <ul>{list.slice(0, 300).map((x) => { const n = x.netPaise ?? 0; return n > 0
               ? <DueRow key={x.id} x={x} due={n} lang={lang} business={businessName} onOpen={() => onPerson(x.id)} onReceived={() => onEntry({ kind: "back", partyId: x.id })} />
-              : <li key={x.id} className="border-t border-hairline first:border-0"><button type="button" onClick={() => onPerson(x.id)} className="group flex min-h-14 w-full items-center gap-3 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:underline">{x.name}</span><span className="block text-xs text-muted">{[x.phone, x.partyType === "supplier" ? w("supplier") : ""].filter(Boolean).join(" · ")}</span></span>
+              : <li key={x.id} className="border-t border-hairline first:border-0"><button type="button" onClick={() => onPerson(x.id)} className="group flex min-h-14 w-full items-center gap-3 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:underline">{x.name}</span><span className="block text-xs text-muted">{[x.phone, x.partyType === "staff" ? w("salaryWord") : x.partyType === "supplier" ? w("supplier") : ""].filter(Boolean).join(" · ")}</span></span>
                 <span className="text-right text-sm tabular-nums">{n < 0 ? <><span className="block text-xs text-muted">{w("toGive")}</span>{formatRupees(-n)}</> : <span className="text-muted">{w("settled")}</span>}</span><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-dim" /></button></li>; })}</ul>}
           </Panel>
         </div>
         <Panel title={w("add")}>
-          <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!busy) void add(); }}>
-            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={w("person")} placeholder={w("person")} maxLength={80} className={field} />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} aria-label={w("phone")} placeholder={w("phone")} inputMode="tel" maxLength={15} className={field} />
-            {msg ? <p role="status" className="text-sm text-muted">{msg}</p> : null}
-            <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-primary font-medium text-black disabled:opacity-60">{w("addBtn")}</button>
-          </form>
+          {form}
           <p className="mt-3 text-xs text-muted">{isBusiness(profile) ? profileName(profile) : w("personal")}</p>
         </Panel>
       </div>

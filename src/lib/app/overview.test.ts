@@ -49,7 +49,9 @@ test("S109: the entry is written as the phone writes it", () => {
   const lent = entryEvent({ ...d, accountId: "acc" }, o);
   assert.deepEqual([lent.type, lent.borrowLendId, "accountId" in lent, lent.tags, lent.note, lent.occurredAt], ["lend", "p1", false, ["book:shop", "prof:t1", "cust:p1"], "tea", o.now]);
   const back: EntryDraft = { ...d, kind: "back", accountId: "acc" };
-  assert.equal(entryProblem(back, true, 400), "tooMuch");
+  assert.equal(entryProblem(back, false, 400), "tooMuch");
+  // S115: a business customer's extra is their advance.
+  assert.equal(entryProblem(back, true, 400), null);
   assert.equal(entryProblem(back, true, 500), null);
   assert.equal(entryEvent(back, o).accountId, "acc");
   const home = entryEvent({ kind: "expense", amountPaise: 10, accountId: "acc", partyId: "", category: "expense-groceries" }, { ...o, business: false, tags: [], day: "2026-12-20" });

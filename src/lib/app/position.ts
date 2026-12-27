@@ -43,7 +43,7 @@ const sum = (list: readonly number[]) => list.reduce((s, n) => s + n, 0);
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export function position(input: {
-  accounts: readonly AccountLine[]; customerBalances: readonly number[]; supplierDues: readonly number[]; stockPaise: number; file: { owned: OwnLine[]; loans: OwnLine[] };
+  accounts: readonly AccountLine[]; customerBalances: readonly number[]; supplierDues: readonly number[]; /** Pay of the months gone by, not given yet, for each person. */ salaryDues?: readonly number[]; stockPaise: number; file: { owned: OwnLine[]; loans: OwnLine[] };
 }): Position {
   const held = input.accounts.filter((a) => a.balancePaise > 0);
   const below = input.accounts.filter((a) => a.balancePaise < 0);
@@ -59,6 +59,7 @@ export function position(input: {
   ].filter((l) => l.paise > 0);
   const owe: PositionLine[] = [
     { label: `Suppliers I owe (${dues.length})`, paise: sum(dues) },
+    { label: `Salary to pay (${people((input.salaryDues ?? []).filter((d) => d > 0).length)})`, paise: sum((input.salaryDues ?? []).filter((d) => d > 0)) },
     { label: "Paid ahead by customers", paise: -sum(ahead) },
     { label: "Account below zero", paise: -sum(below.map((a) => a.balancePaise)) },
     ...input.file.loans.map((l) => ({ label: l.name, paise: l.amountPaise })),

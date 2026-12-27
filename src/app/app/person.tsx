@@ -22,7 +22,7 @@ export interface PersonProps {
   lang: Lang; person: OParty; entries: OEntry[]; trips: TripRow[]; bills: SafeBill[]; business: Business; businessName: string; partial: boolean;
   onBack: () => void; onEntry: (s: EntryStart) => void; onBill: (() => void) | null; onPrint: (html: string) => void; billPage: (b: SafeBill) => string;
   /** Correcting the person's own details, a bill's own buttons, and a staff member's pay. */
-  edit: ReactNode; billActions: (b: SafeBill) => ReactNode; staff: ReactNode; isStaff: boolean; /** What a staff member is: work, truck, pay. */ facts: ReactNode;
+  edit: ReactNode; billActions: (b: SafeBill) => ReactNode; staff: ReactNode; isStaff: boolean; /** What a staff member is: work, truck, pay. */ facts: ReactNode; /** A customer's hisaab: supply, payments, what is left, and its paper. */ account: ReactNode;
 }
 const button = "inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-hairline-strong px-4 text-sm hover:bg-white/5";
 
@@ -56,22 +56,23 @@ export function PersonPage(p: PersonProps) {
 
       <Panel>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          {p.facts ?? <div><p className="text-sm text-muted">{w(net > 0 ? "toGet" : net < 0 ? "toGive" : "settled")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{formatRupees(Math.abs(net))}</p>
-            <p className="mt-2 text-sm text-muted">{w("lent")} <span className="tabular-nums text-foreground">{formatRupees(h.gavePaise)}</span>, {w("back")} <span className="tabular-nums text-foreground">{formatRupees(h.gotPaise)}</span></p></div>}
+          {p.facts ?? <div><p className="text-sm text-muted">{w(net > 0 ? "toGet" : net < 0 ? (p.account ? "advanceWith" : "toGive") : "settled")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{formatRupees(Math.abs(net))}</p>
+            {p.account ? null : <p className="mt-2 text-sm text-muted">{w("lent")} <span className="tabular-nums text-foreground">{formatRupees(h.gavePaise)}</span>, {w("back")} <span className="tabular-nums text-foreground">{formatRupees(h.gotPaise)}</span></p>}</div>}
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             {person.partyType === "supplier" ? <button type="button" onClick={() => p.onEntry({ kind: "owed", partyId: person.id })} className={button}>{w("owed")}</button> : null}
             {net < 0 ? <button type="button" onClick={() => p.onEntry({ kind: "paid", partyId: person.id })} className={primary}>{w("paid")}</button> : null}
             {person.partyType !== "supplier" && !p.isStaff ? <button type="button" onClick={() => p.onEntry({ kind: "lent", partyId: person.id })} className={button}>{w("lent")}</button> : null}
-            {net > 0 && !p.isStaff ? <button type="button" onClick={() => p.onEntry({ kind: "back", partyId: person.id })} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-medium text-black hover:bg-primary-soft">{w("received")}</button> : null}
+            {(net > 0 || p.account) && !p.isStaff ? <button type="button" onClick={() => p.onEntry({ kind: "back", partyId: person.id })} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-medium text-black hover:bg-primary-soft">{w(p.account ? "received2" : "received")}</button> : null}
             {p.onBill ? <button type="button" onClick={p.onBill} className={button}><FileText aria-hidden="true" className="size-4 text-muted" />{w("makeBill")}</button> : null}
             {net > 0 ? <a href={whatsappUrl(person.phone, remindText(lang, person.name, formatRupees(net), p.businessName))} target="_blank" rel="noopener noreferrer" className={button}><MessageCircle aria-hidden="true" className="size-4 text-emerald-400" />{w("remind")}</a> : null}
             {person.phone ? <a href={`tel:${person.phone.replace(/[^\d+]/g, "")}`} className={button}><Phone aria-hidden="true" className="size-4 text-muted" />{w("call")}</a> : null}
-            <button type="button" onClick={p.isStaff ? printStaff : print} className={button}><Printer aria-hidden="true" className="size-4 text-muted" />{w("hisaab")}</button>
+            {p.account ? null : <button type="button" onClick={p.isStaff ? printStaff : print} className={button}><Printer aria-hidden="true" className="size-4 text-muted" />{w("hisaab")}</button>}
             {p.edit}
           </div>
         </div>
       </Panel>
 
+      {p.account}
       {p.staff}
 
       <div className={`grid items-start gap-4 lg:gap-5 ${trips.length + bills.length > 0 ? "lg:grid-cols-2" : ""}`}>

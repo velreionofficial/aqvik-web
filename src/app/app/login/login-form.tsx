@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 export function LoginForm() {
@@ -41,7 +42,8 @@ export function LoginForm() {
         className="rounded-xl bg-primary px-4 py-3 font-medium text-black disabled:opacity-60">
         {busy ? "Signing in..." : "Sign in"}
       </button>
-      <p className="text-xs text-muted">New to AQVIK? Create your account in the app first. Forgot your password? Reset it in the app.</p>
+      <Link href="/app/reset" className="text-sm text-muted underline">Forgot your password?</Link>
+      <Link href="/app/signup" className="rounded-xl border border-hairline-strong px-4 py-3 text-center font-medium">Create a new account</Link>
     </form>
   );
 }

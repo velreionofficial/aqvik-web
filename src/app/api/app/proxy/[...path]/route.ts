@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
-async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT" | "PATCH") {
+async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
   const { path } = await ctx.params;
   const joined = (path ?? []).map((p) => decodeURIComponent(p)).join("/");
   if (!isAllowed(method, joined)) return NextResponse.json({ message: "Not available on the web." }, { status: 404 });
@@ -14,7 +14,8 @@ async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT"
   let body: unknown;
   if (method !== "GET") {
     const text = await request.text();
-    if (text.length > 950_000) return NextResponse.json({ message: "Too large." }, { status: 413 });
+    // A photo is let through at the size the page shrinks it to; everything else stays small.
+    if (text.length > (joined.startsWith("profile-photos/") ? 3_000_000 : 950_000)) return NextResponse.json({ message: "Too large." }, { status: 413 });
     try { body = text ? JSON.parse(text) : undefined; } catch { return NextResponse.json({ message: "Bad request." }, { status: 400 }); }
   }
   const query = new URL(request.url).searchParams.toString();
@@ -27,4 +28,5 @@ async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT"
 export const GET = (request: Request, ctx: Ctx) => handle(request, ctx, "GET");
 export const POST = (request: Request, ctx: Ctx) => handle(request, ctx, "POST");
 export const PUT = (request: Request, ctx: Ctx) => handle(request, ctx, "PUT");
+export const DELETE = (request: Request, ctx: Ctx) => handle(request, ctx, "DELETE");
 export const PATCH = (request: Request, ctx: Ctx) => handle(request, ctx, "PATCH");

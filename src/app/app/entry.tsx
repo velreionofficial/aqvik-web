@@ -14,10 +14,11 @@ import { formatRupees, isBusiness, profileName, rupeesToPaise, tagsFor, type Pro
 import { word, type Lang, type WordKey } from "@/lib/app/words";
 import { tagValue } from "@/lib/app/books";
 import { isEmi, onlyDriver, staffTags, wageOf, type Member } from "@/lib/app/staffTags";
-import { CategoryField, TYPED } from "./pieces";
+import { PhotoPick } from "./photos";
+import { AccountOptions, CategoryField, TYPED } from "./pieces";
 
 export interface EntrySource {
-  lang: Lang; profile: Profile; accounts: ReadonlyArray<{ id: string; name: string }>; parties: readonly OParty[]; today: string;
+  lang: Lang; profile: Profile; accounts: ReadonlyArray<{ id: string; name: string; driverId?: string }>; parties: readonly OParty[]; today: string;
   /** S114: the trucks and the people an entry can be for, and the tags a cost of that truck carries. */
   vehicles: ReadonlyArray<{ id: string; number: string; emiAmount: string }>; staff: readonly Member[]; costTags: (vehicleId: string) => string[];
   /** Sends one entry; false when it was refused. Throws when there is no connection. */
@@ -26,10 +27,14 @@ export interface EntrySource {
   addPerson: (name: string, phone: string, kind?: "customer" | "supplier" | "person") => Promise<string | null>;
   /** The id of a kind the person typed, added to the account when it is new; null when refused. */
   addCategory: (typed: string, packId: PackId, kind: Flow) => Promise<string | null>;
+  /** S117: a driver's own pocket, opened when it is first needed. */
+  pocket: (staffId: string) => Promise<string | null>;
+  /** S118: photos kept with the entry once it is saved; the sentence that says what went wrong, or null. */
+  attach: (entryId: string, files: readonly File[]) => Promise<string | null>;
   onDone: () => void;
 }
 /** `tags` go on the entry (its vehicle or trip) and `about` says whose it is. */
-export interface EntryStart { kind: EntryKind; partyId?: string; tags?: string[]; about?: string; amount?: string; category?: string; /** Whose wage it is unless another is chosen. */ staffId?: string }
+export interface EntryStart { kind: EntryKind; partyId?: string; tags?: string[]; about?: string; amount?: string; category?: string; /** Whose wage it is unless another is chosen. */ staffId?: string; /** The account to start on. */ accountId?: string }
 
 export const field = "h-11 w-full min-w-0 rounded-xl border border-hairline-strong bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-dim focus-visible:border-primary sm:text-sm";
 const KINDS: readonly EntryKind[] = ["income", "expense", "lent", "back", "owed", "paid"];
@@ -42,7 +47,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const [kind, setKind] = useState<EntryKind>(start?.kind ?? "income");
   const [home, setHome] = useState(false);
   const [amount, setAmount] = useState(start?.amount ?? "");
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(start?.accountId ?? "");
   const [category, setCategory] = useState(start?.category ?? "");
   const [who, setWho] = useState(from?.name ?? "");
   const [partyId, setPartyId] = useState(from?.id ?? "");
@@ -54,6 +59,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   // Kept until the entry is saved: pressing Save again after a lost answer sends the same entry, not a second one.
   const [typedKind, setTypedKind] = useState(""); const [qty, setQty] = useState(""); const [rate, setRate] = useState(""); const [unit, setUnit] = useState(""); const [askQty, setAskQty] = useState(false);
   const [veh, setVeh] = useState<string | null>(null); const [crew, setCrew] = useState<string | null>(null); const filled = useRef("");
+  const [files, setFiles] = useState<File[]>([]);
   const id = useRef("");
   // Whose book it goes into. Udhaar is always the open profile's own.
   const inBusiness = business && !home;
@@ -64,14 +70,15 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const parties = s.parties.filter((p) => (p.partyType === "supplier") !== toUs || dueOf(p) > 0 || p.id === start?.partyId);
   const wantsAccount = needsAccount(kind, inBusiness);
   // The only account there is needs no choosing.
-  const account = accountId || (s.accounts.length === 1 ? s.accounts[0]?.id ?? "" : "");
+  const own = s.accounts.filter((a) => !a.driverId); const account = accountId || (own.length === 1 ? own[0]?.id ?? "" : "");
+  const drivers = inBusiness && s.vehicles.length > 0 ? s.staff.filter((x) => x.role !== "other") : [];
 
   const typed = who.trim().toLowerCase();
   const same = parties.filter((p) => p.name.trim().toLowerCase() === typed);
   const chosen = parties.find((p) => p.id === partyId) ?? (same.length === 1 ? same[0] : undefined);
-  const pool = kind === "back" || kind === "paid" ? parties.filter((p) => dueOf(p) > 0) : parties;
+  const pool = (kind === "back" && !inBusiness) || kind === "paid" ? parties.filter((p) => dueOf(p) > 0) : parties;
   const offers = chosen ? [] : pool.filter((p) => typed === "" ? dueOf(p) > 0 : p.name.toLowerCase().includes(typed) || (p.phone ?? "").includes(typed)).slice(0, 5);
-  const isNew = (kind === "lent" || kind === "owed") && !chosen && same.length === 0 && who.trim().length >= 2;
+  const isNew = (kind === "lent" || kind === "owed" || (kind === "back" && inBusiness)) && !chosen && same.length === 0 && who.trim().length >= 2;
   const flow: Flow = kind === "income" ? "income" : "expense"; const packFor: PackId = home || !business ? (business ? "salaried" : s.profile.packId) : s.profile.packId;
   // Diesel and material are bought by a rate: those two ask for it straight away, the rest when wanted.
   const named = categoryName(category) ?? ""; const byRate = kind === "expense" && !person && (askQty || /Diesel|Stock purchase|\/ Material$|\/ Fuel$|Cattle feed/.test(named));
@@ -108,6 +115,11 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
         if (!made) { setMsg({ ok: false, text: w("failed") }); return; }
         draft.category = made; setCategory(made); setTypedKind("");
       }
+      if (draft.accountId.startsWith("drv:")) {
+        const pocket = await s.pocket(draft.accountId.slice(4));
+        if (!pocket) { setMsg({ ok: false, text: w("failed") }); return; }
+        draft.accountId = pocket; setAccountId(pocket);
+      }
       let to = draft.partyId;
       if (to === "new") {
         const made = await s.addPerson(who.trim(), phone.trim(), toUs || !business ? "customer" : "supplier");
@@ -117,9 +129,10 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
       if (!id.current) id.current = crypto.randomUUID();
       const ok = await s.send(entryEvent({ ...draft, partyId: to }, { id: id.current, business: inBusiness, tags: home ? [] : [...(tagsFor(s.profile) ?? []), ...(start?.tags ?? []), ...(askTruck && vehicleId ? (kind === "expense" ? s.costTags(vehicleId) : [`veh:${vehicleId}`]) : []), ...staffTags(staffId, categoryName(draft.category))].filter((t, i, all) => all.indexOf(t) === i), note: byRate ? qtyNote(qty, unitNow, rate, note) : note, day: date, today: s.today, now: new Date().toISOString() }));
       if (!ok) { setMsg({ ok: false, text: w("failed") }); return; }
-      id.current = "";
+      const savedId = id.current; id.current = "";
       setAmount(""); setNote(""); setQty(""); setRate(""); setUnit(""); setAskQty(false); setCategory(""); setVeh(null); setCrew(null); filled.current = ""; setWho(""); setPartyId(""); setPhone(""); setHome(false); setDate(s.today);
-      setMsg({ ok: true, text: w("saved") });
+      const lost = files.length > 0 ? await s.attach(savedId, files).catch(() => "x") : null; setFiles([]);
+      setMsg(lost ? { ok: false, text: w("photoFail") } : { ok: true, text: w("saved") });
       s.onDone();
     } catch { setMsg({ ok: false, text: w("offline") }); }
     finally { setBusy(false); }
@@ -155,6 +168,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
             </ul>
           ) : null}
           {chosen && dueOf(chosen) > 0 ? <p className="text-xs text-muted">{w(toUs ? "toGet" : "toGive")}: {formatRupees(dueOf(chosen))}</p> : null}
+          {kind === "back" && inBusiness && who.trim() && (rupeesToPaise(amount) ?? 0) > (chosen ? Math.max(0, dueOf(chosen)) : 0) ? <p className="text-xs text-primary">{formatRupees((rupeesToPaise(amount) ?? 0) - (chosen ? Math.max(0, dueOf(chosen)) : 0))} {w("asAdvance")}</p> : null}
           {isNew ? <><p className="text-xs text-primary">{w("newName")}</p><input value={phone} onChange={(e) => setPhone(e.target.value)} aria-label={w("phone")} placeholder={w("phone")} inputMode="tel" maxLength={15} className={field} /></> : null}
           {(kind === "lent" || kind === "owed") && inBusiness ? <p className="text-xs text-muted">{w(kind === "lent" ? "creditHint" : "oweHint")}</p> : null}
         </div>
@@ -167,6 +181,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
               {home ? <p className="col-span-2 text-xs text-muted">{w("homeHint")}</p> : null}
             </div>
           ) : null}
+          {kind === "income" && inBusiness && s.vehicles.length > 0 && !start?.tags ? <p className="text-xs text-muted">{w("fromCustomer")}</p> : null}
           <CategoryField lang={s.lang} packId={packFor} kind={flow} value={category} typed={typedKind} onValue={(v) => change(() => { setCategory(v); fillEmi(v, vehicleId); })} onTyped={(v) => change(() => setTypedKind(v))} />
           {askTruck || askStaff ? (
             <div className="grid grid-cols-2 gap-2">
@@ -190,7 +205,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
         {wantsAccount ? (
           <label className="grid min-w-0 gap-1.5 text-sm text-muted">{w("account")}
             <select value={account} onChange={(e) => change(() => setAccountId(e.target.value))} className={field}>
-              <option value="">{w("chooseAccount")}</option>{s.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              <option value="">{w("chooseAccount")}</option><AccountOptions lang={s.lang} accounts={inBusiness ? s.accounts : own} drivers={drivers} />
             </select>
           </label>
         ) : null}
@@ -199,6 +214,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
         </label>
       </div>
       <input value={note} onChange={(e) => change(() => setNote(e.target.value))} aria-label={w("note")} placeholder={w("note")} maxLength={200} className={field} />
+      <PhotoPick files={files} onFiles={setFiles} label={w("addPhoto")} />
       {msg ? <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`}>{msg.text}</p> : null}
       <button type="submit" disabled={busy} className="min-h-12 rounded-xl bg-primary px-4 font-medium text-black hover:bg-primary-soft disabled:opacity-60">{busy ? w("saving") : w("save")}</button>
     </form>

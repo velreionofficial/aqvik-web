@@ -54,7 +54,9 @@ const ALLOWED: Array<[string, RegExp]> = [
   // S45: money entries the website makes (a trip's freight, a supply bill) go in the
   // same way the phone sends its own, including credit entries that touch no account.
   ["POST", /^sync\/push$/],
-  // S46: bill and receipt photos, read only.
+  // S46: bill and receipt photos. S118: added and removed here too.
+  ["PUT", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
+  ["DELETE", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
   ["GET", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
   // S72: a CA opens the books a client shared - list, accept, read. Read-only: no write route exists.
   ["GET", /^team-access\/incoming$/],

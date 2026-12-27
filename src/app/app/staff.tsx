@@ -103,7 +103,7 @@ export function StaffFacts({ staff }: { staff: StaffRow }) {
   );
 }
 
-const ACTIONS: ReadonlyArray<[StaffAction, string, string, string]> = [["salary", "Pay salary", "Tankhwah do", "तनख्वाह दें"], ["bhatta", "Daily allowance", "Bhatta do", "भत्ता दें"], ["advance", "Give advance", "Advance do", "एडवांस दें"], ["bills", "Bills for advance", "Advance ka hisaab", "एडवांस का हिसाब"], ["returned", "Cash returned", "Cash wapas mila", "नकद वापस मिला"]];
+const ACTIONS: ReadonlyArray<[StaffAction, string, string, string]> = [["salary", "Pay salary", "Tankhwah do", "तनख्वाह दें"], ["bhatta", "Daily allowance", "Bhatta do", "भत्ता दें"], ["advance", "Advance on salary", "Tankhwah ka advance", "तनख्वाह का एडवांस"], ["bills", "Bills for advance", "Advance ka hisaab", "एडवांस का हिसाब"], ["returned", "Cash returned", "Cash wapas mila", "नकद वापस मिला"]];
 const NOTE: Record<StaffAction, string> = { salary: "Salary", bhatta: "Daily allowance", advance: "Advance", bills: "Bills for advance", returned: "Advance returned" };
 /** A staff member's own buttons: what is due to them, what they were paid, given, and gave back. */
 export function StaffActions({ staff }: { staff: StaffRow }) {

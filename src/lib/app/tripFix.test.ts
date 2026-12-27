@@ -38,7 +38,7 @@ test("S113: what is left empty or answered no is not printed; a column nobody fi
   const html = billHtml({ number: "1", lines: [{ ...line, rst: "N/A", challan: "512", extra: { "Gate pass": "88", Seal: "no" } }, { ...line, rst: "no", challan: "" }] }, {});
   assert.ok(!html.includes("<th>RST</th>") && html.includes("<th>Challan</th>") && html.includes("<th>Gate pass</th>") && !html.includes("Seal") && !html.includes("Truck"));
   assert.equal((html.match(/<th/g) ?? []).length, 8);
-  assert.ok(html.includes('colspan="7">TOTAL'));
+  assert.ok(html.includes('colspan="7">Total'));
   const paper = tripHtml({ number: "T-0001", date: "2026-12-27", customer: "", from: "Gaya", to: "Patna", vehicle: "T1", driver: "", material: "<b>", quantity: "", unit: "ton", rate: "", rst: "no", challan: "9", freightPaise: 100, extra: { Seal: "7" } }, {});
   assert.ok(!paper.includes("RST") && paper.includes("Challan no.") && paper.includes("Seal") && !paper.includes("<b>&") && paper.includes("&lt;b&gt;") && !paper.includes("Customer"));
 });

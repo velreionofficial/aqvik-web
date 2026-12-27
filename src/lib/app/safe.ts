@@ -48,17 +48,6 @@ export function textMap(v: unknown): Record<string, string> {
   return out;
 }
 
-/** The photo files kept for each entry: entry id -> [{ file }]. */
-export function photoIndexOf(v: unknown): Record<string, Array<{ file: string }>> {
-  const out: Record<string, Array<{ file: string }>> = {};
-  if (!isRecord(v)) return out;
-  for (const [id, list] of Object.entries(v)) {
-    const files = records(list).map((p) => (typeof p.file === "string" ? p.file : "")).filter((f) => f !== "");
-    if (files.length > 0) out[id] = files.map((file) => ({ file }));
-  }
-  return out;
-}
-
 /**
  * The business details. The five fields a page shows are made text; every other
  * field (counters, settings the app keeps here) is passed through untouched,
@@ -67,7 +56,7 @@ export function photoIndexOf(v: unknown): Record<string, Array<{ file: string }>
 export function businessOf(v: unknown): Business {
   if (!isRecord(v)) return {};
   const out: Record<string, unknown> = { ...v };
-  for (const k of ["legalName", "tradeName", "address", "gstin", "phone"] as const) {
+  for (const k of ["legalName", "tradeName", "address", "gstin", "phone", "bankName", "accountNumber", "ifsc", "upiId"] as const) {
     if (k in out && typeof out[k] !== "string") out[k] = text(out[k]);
   }
   return out as Business;

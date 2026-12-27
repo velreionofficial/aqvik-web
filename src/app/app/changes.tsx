@@ -5,7 +5,8 @@ import { useState } from "react";
 import { ArrowLeftRight, Pencil, Printer, Trash2 } from "lucide-react";
 
 import { billTotalPaise } from "@/lib/app/billPrint";
-import { hireDue, labelMoney } from "@/lib/app/books";
+import { ofTrip } from "@/lib/app/driverCash";
+import { hireDue } from "@/lib/app/books";
 import { categoryId } from "@/lib/app/categories";
 import type { OParty } from "@/lib/app/overview";
 import { formatRupees, isBusiness, profileName, type PackId } from "@/lib/app/profiles";
@@ -18,6 +19,8 @@ import { Panel } from "./home";
 import { PartyForm, TransferForm } from "./money";
 import { fromRows, OwnLines, toRows, type OwnRow } from "./pieces";
 import { TripForm } from "./trips";
+import type { Business } from "@/lib/app/billPrint";
+import { GSTIN_OK } from "./setup";
 import { ActionForm, Confirm, hasAllSince, rs, Sheet, small, useSay, useSheet, useWork } from "./work";
 
 const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
@@ -95,7 +98,7 @@ export function TripActions({ trip, raw, billed, vehicles, onPrint, onGone }: { 
     if (billed) return word(w.lang, "tripBilled");
     if (!hasAllSince(w, trip.date)) return word(w.lang, "inApp");
     const now = new Date().toISOString();
-    if (!(await w.push(labelMoney(w.entries, `trip:${trip.id}`).rows.map((e) => removeItem(e, now))))) return word(w.lang, "failed");
+    if (!(await w.push(w.entries.filter((e) => ofTrip(e, trip.id)).map((e) => removeItem(e, now))))) return word(w.lang, "failed");
     return (await w.change("trips.json", (f) => withRecord(f, "trips", trip.id, () => null))) ? null : word(w.lang, "failed");
   }
   return (
@@ -126,8 +129,12 @@ export function TransferButton({ from }: { from: string }) {
 }
 
 const PACKS: readonly PackId[] = ["transport", "dairy", "kirana", "thela", "medical", "mobile", "garment", "hardware", "dhaba", "wholesale", "contractor", "gym", "coaching", "rental", "farmer", "driver", "hotel", "events", "jeweller", "aadhat", "service", "maker", "freelance", "general"];
-export function AddBusiness({ taken, onSave, onDone }: { taken: readonly PackId[]; onSave: (pack: PackId, name: string) => Promise<string | null>; onDone: () => void }) {
-  const w = useWork();
+export function AddBusiness({ taken, onSave, onDone }: { taken: readonly PackId[]; onSave: (pack: PackId, name: string, details: Business) => Promise<string | null>; onDone: () => void }) {
+  const w = useWork(); const t = useSay(); const more = (v: Record<string, string>) => v.more === "1";
   const left = PACKS.filter((p) => !taken.includes(p) && isBusiness({ id: "", packId: p }));
-  return <ActionForm onDone={onDone} fields={[{ k: "pack", label: word(w.lang, "businessKind"), type: "select", wide: true, options: left.map((p) => [p, profileName({ id: "", packId: p })] as const) }, { k: "name", label: word(w.lang, "businessName"), optional: true, wide: true }]} onSave={(v) => onSave(v.pack as PackId, v.name ?? "")} />;
+  return <ActionForm onDone={onDone} fields={[{ k: "pack", label: word(w.lang, "businessKind"), type: "select", wide: true, options: left.map((p) => [p, profileName({ id: "", packId: p })] as const) }, { k: "name", label: t("Company or business name", "Company ya business ka naam", "कंपनी या कारोबार का नाम"), optional: true, wide: true },
+    { k: "more", label: t("Add address, phone and GST now (for bills)", "Pata, phone aur GST abhi bharein (bill ke liye)", "पता, फ़ोन और जीएसटी अभी भरें (बिल के लिए)"), type: "check" },
+    { k: "legalName", label: t("Owner's name", "Malik ka naam", "मालिक का नाम"), optional: true, show: more }, { k: "phone", label: t("Phone", "Phone", "फ़ोन"), type: "phone", optional: true, show: more }, { k: "address", label: t("Address", "Pata", "पता"), optional: true, wide: true, show: more }, { k: "gstin", label: "GSTIN", optional: true, wide: true, show: more }]}
+    onSave={(v) => { const gstin = (v.gstin ?? "").replace(/\s/g, "").toUpperCase(); if (more(v) && gstin && !GSTIN_OK.test(gstin)) return Promise.resolve(t("GSTIN has 15 letters and numbers. Check it, or leave it empty.", "GSTIN 15 ank-akshar ka hota hai. Jaancho, ya khali chhodo.", "GSTIN 15 अंक-अक्षर का होता है। जाँचें, या खाली छोड़ें।"));
+      return onSave(v.pack as PackId, v.name ?? "", more(v) ? { legalName: v.legalName, phone: v.phone, address: v.address, gstin } : {}); }} />;
 }

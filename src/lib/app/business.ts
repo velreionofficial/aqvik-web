@@ -22,31 +22,38 @@ export function businessTags(profile: Profile, extra: string[]): string[] {
   return isLegacy(profile) ? tags : [...tags, `${PROFILE_TAG_PREFIX}${profile.id}`];
 }
 
-export interface PlannedEntry { type: "income" | "lend"; amount: number; accountId?: string; categoryId?: string; borrowLendId?: string; note: string; tags: string[] }
+export interface PlannedEntry { type: "income" | "lend" | "lend_repayment" | "transfer"; amount: number; accountId?: string; counterAccountId?: string; categoryId?: string; borrowLendId?: string; note: string; tags: string[] }
 
 export interface TripInput {
   date: string; vehicleId: string; customerId: string; customerName: string;
   from: string; to: string; material: string; quantity: string; unit: string; rate: string;
-  freight: string; freightMode: "received" | "credit" | "later"; accountId: string; rst: string; challan: string;
+  freight: string; freightMode: "received" | "part" | "credit" | "later"; /** S116: what was given now, when the rest stays on udhaar. */ got?: string; accountId: string; rst: string; challan: string;
   /** S47: the driver (a staff khata party) and the cash advance handed to them for the trip. */
   driverId: string; advance: string;
+  /** S117: the account the driver's money was taken from, and the driver's own pocket it goes into. */
+  advanceFrom?: string; pocketId?: string;
   /** S113: lines of the person's own ("Gate pass" -> "88"), kept where the app keeps a customer's own columns. */
   extra?: Record<string, string>;
 }
 
-export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "account" | "advance" | "advanceNeedsDriver" | null;
+export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "got" | "account" | "advance" | "advanceNeedsDriver" | null;
 
 export function tripProblem(t: TripInput): TripProblem {
   if (!t.from.trim() || !t.to.trim()) return "route";
   const freight = t.freight.trim() === "" ? 0 : rupeesToPaise(t.freight);
   if (freight === null || (t.freightMode !== "later" && freight <= 0)) return "freight";
-  if (t.freightMode === "credit" && !t.customerId) return "creditNeedsCustomer";
+  if ((t.freightMode === "credit" || t.freightMode === "part") && !t.customerId) return "creditNeedsCustomer";
+  if (t.freightMode === "part") { const got = rupeesToPaise(t.got ?? "") ?? 0; if (got <= 0 || got >= freight) return "got"; }
   const advance = t.advance.trim() === "" ? 0 : rupeesToPaise(t.advance);
   if (advance === null) return "advance";
   if (advance > 0 && !t.driverId) return "advanceNeedsDriver";
-  if ((t.freightMode === "received" || advance > 0) && !t.accountId) return "account";
+  if ((t.freightMode === "received" || t.freightMode === "part") && !t.accountId) return "account";
+  if (advance > 0 && !t.advanceFrom) return "account";
   return null;
 }
+
+/** How a payment says which trip it was given with. */
+export const tripPayNote = (number: string) => `Payment for ${number}`;
 
 /** Only the lines that have a name and a value. */
 export const cleanExtra = (extra: Record<string, string> | undefined): Record<string, string> => Object.fromEntries(Object.entries(extra ?? {}).map(([k, v]) => [k.trim().slice(0, 30), String(v ?? "").trim().slice(0, 60)]).filter(([k, v]) => k !== "" && v !== ""));
@@ -67,12 +74,12 @@ export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newI
   const freight = rupeesToPaise(t.freight) ?? 0;
   const entries: PlannedEntry[] = [];
   if (t.freightMode === "received" && freight > 0) entries.push({ type: "income", amount: freight, accountId: t.accountId, categoryId: "income-trips-freight", note: `Freight ${label}`, tags });
-  if (t.freightMode === "credit" && freight > 0) entries.push({ type: "lend", amount: freight, borrowLendId: t.customerId, note: `Freight on credit ${label}`, tags });
-  // As the app's planTripEvents: the advance is money lent to the driver from the account.
+  if ((t.freightMode === "credit" || t.freightMode === "part") && freight > 0) entries.push({ type: "lend", amount: freight, borrowLendId: t.customerId, note: `Freight on credit ${label}`, tags });
+  // The whole freight is the customer's due and what they gave now comes off it. The payment carries no trip tag: the freight would be earned twice.
+  if (t.freightMode === "part") entries.push({ type: "lend_repayment", amount: rupeesToPaise(t.got ?? "") ?? 0, accountId: t.accountId, borrowLendId: t.customerId, note: tripPayNote(trip.number as string), tags: businessTags(profile, [`cust:${t.customerId}`, `with:${id}`]) });
+  // S117: money for the road moves into the driver's pocket. It is spent only when he spends it.
   const advance = rupeesToPaise(t.advance) ?? 0;
-  if (advance > 0 && t.driverId) {
-    entries.push({ type: "lend", amount: advance, accountId: t.accountId, borrowLendId: t.driverId, note: `Driver advance ${label}`, tags: [...tags, `staff:${t.driverId}`] });
-  }
+  if (advance > 0 && t.driverId && t.pocketId) entries.unshift({ type: "transfer", amount: advance, accountId: t.advanceFrom, counterAccountId: t.pocketId, note: `Trip money to driver ${label}`, tags: businessTags(profile, [`trip:${id}`, `staff:${t.driverId}`]) });
   return { trip, entries };
 }
 
@@ -130,7 +137,7 @@ export function pushBody(entries: PlannedEntry[], newUuid: () => string) {
     items: entries.map((e) => ({
       isDeleted: false,
       event: {
-        id: newUuid(), type: e.type, amount: e.amount, ...(e.accountId ? { accountId: e.accountId } : {}),
+        id: newUuid(), type: e.type, amount: e.amount, ...(e.accountId ? { accountId: e.accountId } : {}), ...(e.counterAccountId ? { counterAccountId: e.counterAccountId } : {}),
         ...(e.borrowLendId ? { borrowLendId: e.borrowLendId } : {}), note: e.note.slice(0, 500), tags: e.tags.slice(0, 20),
         occurredAt: now, createdAt: now, source: "manual" as const, createdBy: "user" as const,   // the server refuses an entry that does not say who made it
       },

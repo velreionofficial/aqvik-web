@@ -48,6 +48,9 @@ export function withVehicle(file: unknown, d: VehicleDraft, editing: string | nu
   return { result: id, next: [...list, { id, ...clean, number: d.number.trim().toUpperCase(), wheels: null }] };
 }
 
+/** One paper renewed: its new date, and nothing else of the vehicle touched. */
+export const withRenewed = (file: unknown, id: string, paper: Paper, until: string): unknown => (Array.isArray(file) ? file.map((v) => ((v as { id?: unknown } | null)?.id === id ? { ...(v as object), [paper]: until } : v)) : file);
+
 /** Whole days until a paper lapses, soonest first; negative when it already has. */
 export function papersDue(v: Vehicle, today: string): Array<{ key: Paper; date: string; daysLeft: number }> {
   const at = (d: string) => { const [y, m, n] = d.split("-").map(Number) as [number, number, number]; return Date.UTC(y, m - 1, n); };

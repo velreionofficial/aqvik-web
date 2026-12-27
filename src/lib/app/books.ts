@@ -17,6 +17,10 @@ export const tagsOf = (tags: OEntry["tags"]): string[] => (Array.isArray(tags) ?
 export const tagValue = (tags: OEntry["tags"], prefix: string): string | null => tagsOf(tags).find((t) => t.startsWith(prefix))?.slice(prefix.length) ?? null;
 const paise = (e: OEntry) => Math.max(0, Math.round(Number(e.amount) || 0));
 
+/** S119: what someone already owed, or was owed, when the books were started here. It is in the khata, and in no sale or purchase. */
+export const OLD_DUE = "old:due";
+export const isOldDue = (e: Pick<OEntry, "tags">): boolean => tagsOf(e.tags).includes(OLD_DUE);
+
 const INFLOW = new Set(["income", "borrow", "lend_repayment"]);
 const OUTFLOW = new Set(["expense", "lend", "borrow_repayment", "investment"]);
 const CREDIT = new Set(["lend", "borrow", "lend_repayment", "borrow_repayment"]);
@@ -65,6 +69,7 @@ export function profitLoss(entries: readonly OEntry[]): ProfitLoss {
   let sold = 0; let bought = 0;
   for (const e of entries) {
     if (e.type === "income" || e.type === "expense") { const map = e.type === "income" ? inn : out; const n = categoryName(e.categoryId); map.set(n, (map.get(n) ?? 0) + paise(e)); }
+    else if (isOldDue(e)) continue;
     else if (!e.accountId && e.type === "lend") sold += paise(e); else if (!e.accountId && e.type === "borrow") bought += paise(e);
   }
   const lines = (m: Map<string | null, number>): Line[] => [...m].map(([name, p]) => ({ name, paise: p })).sort((a, b) => Number(a.name === null) - Number(b.name === null) || b.paise - a.paise);
