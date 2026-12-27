@@ -127,7 +127,7 @@ export function pushBody(entries: PlannedEntry[], newUuid: () => string) {
       event: {
         id: newUuid(), type: e.type, amount: e.amount, ...(e.accountId ? { accountId: e.accountId } : {}),
         ...(e.borrowLendId ? { borrowLendId: e.borrowLendId } : {}), note: e.note.slice(0, 500), tags: e.tags.slice(0, 20),
-        occurredAt: now, createdAt: now, source: "manual" as const,
+        occurredAt: now, createdAt: now, source: "manual" as const, createdBy: "user" as const,   // the server refuses an entry that does not say who made it
       },
     })),
   };

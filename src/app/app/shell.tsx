@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  BadgeIndianRupee, BookOpenCheck, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Calculator, ChartColumn, ClipboardList, Handshake, House, LogOut,
+  BadgeIndianRupee, BookOpenCheck, Boxes, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Calculator, ChartColumn, ClipboardList, Handshake, House, Landmark, LogOut,
   Menu, Milk, NotebookPen, Plus, ReceiptText, RefreshCw, Route, ShoppingCart, Sprout, Truck, Users, Warehouse, Wrench, X, type LucideIcon,
 } from "lucide-react";
 
@@ -18,14 +18,14 @@ import { LANGS, tabWord, word, type Lang, type WordKey } from "@/lib/app/words";
 
 const ICON: Record<Tab, LucideIcon> = {
   Overview: House, "Client work": BriefcaseBusiness, "Job cards": Wrench, Milk, Fees: BadgeIndianRupee, Crops: Sprout, Bookings: CalendarDays, Pattis: Handshake, Sites: Building2, Entries: NotebookPen, Customers: Users,
-  Trips: Route, Bills: ReceiptText, Vehicles: Truck, Purchases: ShoppingCart, Godowns: Warehouse, Attendance: CalendarCheck, Report: ChartColumn, Calculators: Calculator, Business: ClipboardList,
+  Accounts: Landmark, Stock: Boxes, Trips: Route, Bills: ReceiptText, Vehicles: Truck, Purchases: ShoppingCart, Godowns: Warehouse, Attendance: CalendarCheck, Report: ChartColumn, Calculators: Calculator, Business: ClipboardList,
 };
-const BOOKS: readonly Tab[] = ["Bills", "Purchases", "Godowns", "Vehicles", "Attendance", "Report"];
+const BOOKS: readonly Tab[] = ["Accounts", "Purchases", "Stock", "Godowns", "Vehicles", "Attendance", "Report"];
 const LAST: readonly Tab[] = ["Calculators", "Business"];
 
 export interface ShellProps {
   lang: Lang; setLang: (l: Lang) => void; profiles: readonly Profile[]; active: Profile; onProfile: (id: string) => void;
-  tabs: readonly Tab[]; shown: Tab; onTab: (t: Tab) => void; onNew: () => void; onRefresh: () => void; refreshing: boolean; onSignOut: () => void; children: ReactNode;
+  tabs: readonly Tab[]; shown: Tab; onTab: (t: Tab) => void; onNew: () => void; onRefresh: () => void; refreshing: boolean; onSignOut: () => void; onAddBusiness: () => void; children: ReactNode;
 }
 
 export function Shell(p: ShellProps) {
@@ -61,6 +61,7 @@ export function Shell(p: ShellProps) {
               </button>
             );
           })}
+          {title === "gMore" ? <button type="button" onClick={() => { setOpen(false); p.onAddBusiness(); }} className={`${row} text-muted hover:bg-white/5 hover:text-foreground`}><Plus aria-hidden="true" className="size-[18px] shrink-0 text-muted-dim" />{w("addBusiness")}</button> : null}
           {title === "gMore" ? <a href="/app/ca" className={`${row} text-muted hover:bg-white/5 hover:text-foreground`}><BookOpenCheck aria-hidden="true" className="size-[18px] shrink-0 text-muted-dim" />{w("shared")}</a> : null}
         </div>
       ))}

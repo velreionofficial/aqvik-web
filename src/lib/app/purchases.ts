@@ -5,9 +5,11 @@
  * Pure; tested in purchases.test.ts.
  */
 import { checkGstin } from "../gst/gstin.ts";
+import { records, text } from "./safe.ts";
 export interface PurchaseRow {
   id: string; number: string; date: string; supplierName: string; billNumber: string; supplierGstin: string;
   mode: string; taxablePaise: number; gstPaise: number; totalPaise: number; lines: number;
+  items: Array<{ name: string; quantity: string; unit: string; rate: string; gst: number }>;
 }
 
 const paise = (v: unknown) => Math.max(0, Math.round(Number(v) || 0));
@@ -22,6 +24,7 @@ export function readPurchases(body: unknown): PurchaseRow[] {
       billNumber: String(p.billNumber ?? ""), supplierGstin: String(p.supplierGstin ?? ""), mode: String(p.mode ?? "none"),
       taxablePaise: paise(p.taxablePaise), gstPaise: paise(p.gstPaise), totalPaise: paise(p.totalPaise),
       lines: Array.isArray(p.lines) ? p.lines.length : 0,
+      items: records(p.lines).map((l) => ({ name: text(l.name), quantity: text(l.quantity), unit: text(l.unit), rate: text(l.rate), gst: Number(l.gstRate) || 0 })),
     }))
     .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
 }

@@ -6,38 +6,47 @@
  * customers and editing business details. Every call goes through this
  * site's own /api/app/proxy (tokens never reach the page).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { billHtml, billTotalPaise, type Business } from "@/lib/app/billPrint";
+import { billHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
 import { buildBill, buildTrip, lineFromTrip, linePaise, pushBody, tripProblem, tripsToBill, type BillLineInput, type PlannedEntry, type TripInput, type TripRecord } from "@/lib/app/business";
 import {
   accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, netInProfile, partyInProfile, partyUse,
-  profileName, rupeesToPaise, tagsFor, type Profile,
-} from "@/lib/app/profiles";
-import { biggestSpends, dayOf, lastMonths, monthName, monthOf, monthTrend } from "@/lib/app/report";
-import { billsOf, businessOf, photoIndexOf, rows as safeRows, text, textMap } from "@/lib/app/safe";
-import { tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
+  profileName, rupeesToPaise, tagsFor, type Profile, type PackId } from "@/lib/app/profiles";
+import { dayOf, lastMonths, monthName } from "@/lib/app/report";
+import { billsOf, businessOf, photoIndexOf, records, rows as safeRows, text, textMap, type SafeBill } from "@/lib/app/safe";
+import { ALL_TABS, tabsFor, calculatorsFor, withGodowns, type Tab } from "@/lib/app/tabs";
 import type { EntryEvent } from "@/lib/app/overview";
-import { dayWord, langFrom, tabWord, word, type Lang } from "@/lib/app/words";
-import { EntryDialog, type EntrySource, type EntryStart } from "./entry";
-import { EntriesPage, Heading, HomePage, PeoplePage } from "./home";
+import { bookHtml } from "@/lib/app/books";
+import { parseBookings as allBookings } from "@/lib/app/core/booking";
+import { parseCrops as allCrops } from "@/lib/app/core/crops";
+import { newItem, removeItem, timeOf, withBusiness, type PushItem } from "@/lib/app/writes";
+import { parseVehicles, withVehicle, type VehicleDraft } from "@/lib/app/vehicles";
+import { dayWord, langFrom, tabWord, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
+import { EntryDialog, field, type EntrySource, type EntryStart } from "./entry";
+import { AccountPage, LabelPage, TripList, TripPage, VehiclePage, VehiclesPage } from "./details";
+import { EntriesPage, Heading, HomePage, LookContext, Open, Panel, PeoplePage, type DetailKind, type Look } from "./home";
+import { accountRows, ReportsPage } from "./reports";
+import { PersonPage } from "./person";
+import { AddBusiness, BillActions, EditBill, EditPerson, TransferButton, TripActions } from "./changes";
+import { AccountsPage, EditButton, StaffActions, StaffPanel, type AccountApi } from "./money";
+import { CropActions, CropsPage, FeesPage, MilkPage } from "./registers";
+import { BookingActions, BookingsPage, parseSites as allSites, PattisPage, SiteActions, SitesPage } from "./registers2";
 import { Opening, Shell } from "./shell";
+import { PurchasesPage, StockPage } from "./stock";
+import { Sheet, WorkContext, type PartyKind, type StaffRow, type Work } from "./work";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
 import { monthPay, parseMarks, withMarkIn, type Mark } from "@/lib/app/attendance";
-import { purchaseMonth, readPurchases } from "@/lib/app/purchases";
+import { readPurchases } from "@/lib/app/purchases";
 import { godownView, hasGodowns, qtyText } from "@/lib/app/godowns";
 import { depositBy, parseSettings, PF_ESI_FILE, sheet } from "@/lib/app/pfEsi";
 import { gstr3b, inputTax, outputTax, type HeadPayment, type Heads } from "@/lib/app/gstr3b";
 import { hasRegister, monthFiles, registerDocs, shortUpTo } from "@/lib/app/salesRegister";
 import { checkGstin } from "@/lib/gst/gstin";
 import { stateLabel } from "@/lib/gst/states";
-import { monthFileName, monthRows, parseEntries, parseMembers, quantity } from "@/lib/app/dairy";
-import { feeRows, feesSummary, kindOfPack, parseFees, WORDS as FEE_WORDS } from "@/lib/app/fees";
-import { cropLine, cropMoney, parseCrops, perArea } from "@/lib/app/crops";
+import { cropLine, parseCrops } from "@/lib/app/crops";
 import { parsePosition, position, stockValue, type Position } from "@/lib/app/position";
-import { bookingMoney, datesText as bookingDates, orderBookings, parseBookings, statusText as bookingStatus } from "@/lib/app/bookings";
-import { orderPattis, parsePattis, pattiTotals } from "@/lib/app/pattis";
-import { daysText, parseHazri, parseSites, siteMoney, withHazriIn, workerLines, type HazriMark } from "@/lib/app/sites";
+import { bookingMoney, datesText as bookingDates, parseBookings, statusText as bookingStatus } from "@/lib/app/bookings";
 import {
   billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
   withNewWork, withWorkPaid, workProblem, workSummary, type WorkDraft, type WorkItem,
@@ -45,7 +54,7 @@ import {
 
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
 type Account = { id: string; name: string; type?: string; currentBalance: number; isActive?: boolean };
-type Entry = { id: string; type: string; amount: number; accountId?: string; categoryId?: string | null; borrowLendId?: string | null; note?: string; occurredAt: string; tags?: string[] | string | null };
+type Entry = { id: string; type: string; amount: number; accountId?: string; categoryId?: string | null; borrowLendId?: string | null; counterAccountId?: string | null; lineItems?: Array<Record<string, unknown>> | null; note?: string; occurredAt: string; tags?: string[] | string | null };
 type Party = { id: string; name: string; phone?: string; partyType?: string; netPaise?: number; books?: Record<string, number> };
 
 /** The newest entries a page reads. The API gives as many as it is asked for; the page says so when there are more. */
@@ -54,7 +63,7 @@ const LANG_KEY = "aqvik.lang";
 
 class SignedOut extends Error {}
 
-async function api<T>(path: string, init?: { method?: "GET" | "POST" | "PUT"; body?: unknown; query?: Record<string, string> }): Promise<{ status: number; data: T }> {
+async function api<T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "PATCH"; body?: unknown; query?: Record<string, string> }): Promise<{ status: number; data: T }> {
   const qs = init?.query ? `?${new URLSearchParams(init.query).toString()}` : "";
   const res = await fetch(`/api/app/proxy/${path}${qs}`, {
     method: init?.method ?? "GET",
@@ -101,6 +110,25 @@ async function saveFresh<R>(folder: string, name: string, file: unknown, rev: nu
 }
 
 
+type Nav = { business: string; tab: Tab; kind: DetailKind | "bill" | ""; id: string; billFor: string };
+const HOME_NAV: Nav = { business: "", tab: "Overview", kind: "", id: "", billFor: "" };
+const RECORDS: ReadonlyArray<DetailKind | "bill"> = ["bill", "person", "vehicle", "trip", "account", "crop", "booking", "site", "job"];
+function readNav(search: string): Nav {
+  const q = new URLSearchParams(search);
+  const tab = ALL_TABS.find((t) => t === q.get("page")) ?? "Overview";
+  const kind = RECORDS.find((k) => k === q.get("open")) ?? "";
+  return { business: q.get("in") ?? "", tab, kind, id: kind ? q.get("id") ?? "" : "", billFor: q.get("for") ?? "" };
+}
+function writeNav(n: Nav): string {
+  const q = new URLSearchParams();
+  if (n.business) q.set("in", n.business);
+  if (n.tab !== "Overview") q.set("page", n.tab);
+  if (n.kind) { q.set("open", n.kind); q.set("id", n.id); }
+  if (n.billFor) q.set("for", n.billFor);
+  const text = q.toString();
+  return text ? `/app?${text}` : "/app";
+}
+
 export function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,8 +136,24 @@ export function Dashboard() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [parties, setParties] = useState<Party[]>([]);
-  const [activeId, setActiveId] = useState<string>("");
-  const [tab, setTab] = useState<Tab>("Overview");
+  // S110: which business, page and record are open lives in the address, so the phone's back button and a refresh both work.
+  const [nav, setNav] = useState<Nav>(HOME_NAV);
+  const depth = useRef(0);
+  const sending = useRef<Record<string, string>>({});
+  const [addingBusiness, setAddingBusiness] = useState(false);
+  useEffect(() => {
+    const read = () => setNav(readNav(window.location.search));
+    const back = () => { depth.current = Math.max(0, depth.current - 1); read(); };
+    read();
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+  const go = (next: Partial<Nav>) => {
+    const to: Nav = { ...HOME_NAV, business: nav.business, ...next };
+    if (writeNav(to) !== writeNav(nav)) { window.history.pushState(null, "", writeNav(to)); depth.current += 1; }
+    setNav(to); window.scrollTo({ top: 0 });
+  };
+  const { business: activeId, tab, kind, id: openId, billFor } = nav;
   const [opened, setOpened] = useState(false);
   const [lang, setLangState] = useState<Lang>("en");
   const [writing, setWriting] = useState<EntryStart | null>(null);
@@ -163,9 +207,11 @@ export function Dashboard() {
   };
   const tripsDoc = doc(folder, "trips.json");
   const billsDoc = doc(folder, "supply-bills.json");
-  const vehicles = safeRows(listOf("vehicles.json"), ["number", "type", "purchaseDate"]);
-  const staff = safeRows(listOf("staff.json"), ["name", "role", "salary"]);
-  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst"]);
+  const vehicles = parseVehicles(listOf("vehicles.json"));
+  // Someone taken off the staff list is kept in the file, so their khata never turns up among the customers.
+  const everStaff = records(listOf("staff.json")).filter((x) => typeof x.id === "string");
+  const staff = safeRows(everStaff.filter((x) => x.removed !== true), ["name", "phone", "role", "vehicleId", "salary"]);
+  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId"]);
   const bills = billsOf(listOf("supply-bills.json", "bills"));
   // Photos: which entry has which photo files (the app's photos.json in this profile's folder).
   const photoIndex = photoIndexOf(doc(folder, "photos.json")?.body);
@@ -188,17 +234,22 @@ export function Dashboard() {
   }
 
   const today = localToday();
-  const staffIds = new Set(staff.map((p) => p.id));
+  const staffIds = new Set(everStaff.map((p) => String(p.id)));
   const partial = entries.length >= ENTRY_LIMIT;
   const ownName = isBusiness(active) ? business.tradeName || business.legalName || profileName(active) : text(business.tradeName) || profileName(active);
 
-  /** A person added here belongs to the open profile, as in the app; a name already known keeps its place. */
-  async function addPerson(name: string, phone: string): Promise<string | null> {
+  /**
+   * A person added here belongs to the open profile, as in the app. A name the account already has is that
+   * person: asking the server again would change what they are (a supplier would become a customer).
+   */
+  async function addPerson(name: string, phone: string, kindOf: PartyKind = "customer"): Promise<string | null> {
     try {
-      const res = await api<Party>("merchant-khata/parties", { method: "POST", body: { name: name.slice(0, 80), partyType: "customer", phone: phone || undefined } });
-      if (res.status >= 300 || !res.data?.id) return null;
-      const id = res.data.id;
-      if ((isBusiness(active) && !isLegacy(active)) || (!parties.some((p) => p.id === id) && !partyMap[id])) {
+      const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
+      const known = parties.find((p) => p.name.trim().toLowerCase() === clean.toLowerCase());
+      const res = known ? null : await api<Party>("merchant-khata/parties", { method: "POST", body: { name: clean, partyType: kindOf, phone: phone || undefined } });
+      if (res && (res.status >= 300 || !res.data?.id)) return null;
+      const id = known?.id ?? res?.data.id ?? "";
+      if (multi && ((isBusiness(active) && !isLegacy(active)) || (!known && !partyMap[id])) && partyMap[id] !== active.id && !(known && partiesHere.some((p) => p.id === id))) {
         await saveDoc("_user", "party-profiles.json", { ...partyMap, [id]: active.id }, doc("_user", "party-profiles.json")?.rev ?? 0, partyMap);
       }
       return id;
@@ -221,63 +272,177 @@ export function Dashboard() {
     ) : <Opening label={word(lang, "loading")} />;
   }
 
-  const source: EntrySource = { lang, profile: active, accounts: myAccounts, parties: partiesHere.filter((p) => p.partyType !== "supplier" && !staffIds.has(p.id)), today, send: sendEntry, addPerson, onDone: () => void load() };
+  const openTab = (t: Tab, customer = "") => go({ tab: t, billFor: customer });
+  const open = (k: DetailKind, id: string) => go({ tab: shown, kind: k, id });
+  const openPerson = (id: string) => open("person", id);
+  // Back to where the person came from; opened straight from a link, back to the page it belongs to.
+  const goBack = () => { if (depth.current > 0) window.history.back(); else go({ tab: shown }); };
+  const truck = (id: string) => vehicles.find((v) => v.id === id)?.number ?? id;
+  const nameOf = (id: string) => partiesHere.find((p) => p.id === id)?.name ?? "";
+  const look: Look = {
+    open, vehicle: truck, person: nameOf, trip: (id) => trips.find((t) => t.id === id)?.number ?? "", account: (id) => accounts.find((a) => a.id === id)?.name ?? "",
+    photos: photoIndex, onPhoto: (f) => void openPhoto(f), edit: (e) => <EditButton e={e} />,
+    // Removed the way the phone removes one: marked gone, the server puts the balance right, and the phone drops it on its next sync.
+    remove: async (e) => {
+      const ok = await push([removeItem(e, new Date().toISOString())]);
+      if (ok) void load();
+      return ok;
+    },
+  };
+  /** Changes one of the profile's files; false when it was refused. */
+  async function writeFile(name: string, change: (file: unknown) => unknown): Promise<boolean> {
+    try {
+      const file = doc(folder, name);
+      const ok = await saveFresh(folder, name, file?.body, file?.rev ?? 0, (f) => ({ next: change(f), result: true }));
+      return ok === true;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
+  }
+  async function changeFile(name: string, change: (file: unknown) => unknown): Promise<boolean> { const ok = await writeFile(name, change); if (ok) void load(); return ok; }
+  /** Entries as the phone sends them: new ones, corrections and removals together. */
+  async function push(items: PushItem[]): Promise<boolean> {
+    if (items.length === 0) return true;
+    try {
+      const res = await api<{ results?: Array<{ status?: string }> }>("sync/push", { method: "POST", body: { deviceId: "aqvik-web", items } });
+      return res.status < 300 && !(res.data?.results ?? []).some((x) => x.status === "rejected");
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
+  }
+  const work: Work = {
+    lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff: staff as StaffRow[], staffIds, entries: myEntries, partial, businessName: ownName,
+    file: (name) => doc(folder, name)?.body, change: writeFile, push, addParty: addPerson, write: setWriting, reload: () => void load(), open, print: openPrint,
+    add: async (p, day = today) => {
+      // The same thing sent again after a lost answer carries the same id, so it is one entry and not two.
+      const key = JSON.stringify([active.id, p, day]); const id = (sending.current[key] ??= crypto.randomUUID()); const now = new Date().toISOString();
+      const ok = await push([newItem(p, { profile: active, id, at: timeOf(day, today, now), now })]);
+      delete sending.current[key];
+      return ok;
+    },
+  };
+  const accountApi: AccountApi = { save: async (id, d) => {
+    try {
+      const res = await api<{ id?: string }>(id ? `accounts/${id}` : "accounts", { method: id ? "PATCH" : "POST", body: id ? { name: d.name } : { name: d.name, type: d.type, openingBalance: d.openingPaise } });
+      if (res.status >= 300) return false;
+      if (!id && multi && res.data?.id) await saveDoc("_user", "account-profiles.json", { ...accountMap, [res.data.id]: active.id }, doc("_user", "account-profiles.json")?.rev ?? 0, accountMap);
+      return true;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return false; } throw err; }
+  } };
+  async function saveParty(id: string, d: { name: string; phone: string; partyType: string }): Promise<string | null> {
+    try {
+      const res = await api<{ message?: string }>(`merchant-khata/parties/${id}`, { method: "PATCH", body: d });
+      return res.status < 300 ? null : res.status === 409 ? word(lang, "pSame") : word(lang, "failed");
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return null; } throw err; }
+  }
+  async function addBusiness(packId: PackId, name: string): Promise<string | null> {
+    try {
+      const file = doc("_user", "profiles.json"); let made = "";
+      const start = file?.body ?? { profiles, activeId: active.id };
+      const ok = await saveFresh("_user", "profiles.json", start, file?.rev ?? 0, (f) => { const x = withBusiness(f, packId, name); made = x.result; return { next: x.next, result: true }; });
+      if (!ok) return word(lang, "failed");
+      await load(); go({ business: made });
+      return null;
+    } catch (err) { if (err instanceof SignedOut) { window.location.href = "/app/login"; return null; } throw err; }
+  }
+  /** The buttons of one supply bill. */
+  const billActions = (b: SafeBill) => (b.status === "cancelled" ? null : <BillActions bill={b} onEdit={() => go({ tab: "Bills", kind: "bill", id: b.id })} />);
+  const saveVehicle = (d: VehicleDraft, editing: string | null) => changeFile("vehicles.json", (f) => withVehicle(f, d, editing).next);
+  const saveTripStatus = (id: string, status: "open" | "closed") => changeFile("trips.json", (f) => ({ ...((f as object) ?? {}), trips: fileList(f, "trips").map((t) => ((t as { id?: unknown } | null)?.id === id ? { ...(t as object), status } : t)) }));
+
+  /** The record named in the address, or null: then the page itself is shown. */
+  function detail() {
+    if (!kind || !openId) return null;
+    if (kind === "bill") { const b = bills.find((x) => x.id === openId && x.status !== "cancelled"); return b ? <EditBill key={openId} bill={b} raw={fileList(billsDoc?.body, "bills").find((x) => (x as { id?: unknown } | null)?.id === b.id)} vehicles={vehicles} onBack={goBack} /> : null; }
+    const key = `${active.id}-${kind}-${openId}`;
+    const w = (k: WordKey) => word(lang, k);
+    const one = <T extends { id: string }>(list: readonly T[]) => list.find((x) => x.id === openId);
+    if (kind === "person") {
+      const person = one(partiesHere); const member = (staff as StaffRow[]).find((x) => x.id === openId);
+      return person ? (
+        <PersonPage key={key} lang={lang} person={person} entries={myEntries} trips={trips.filter((t) => t.customerId === person.id || t.driverId === person.id)} bills={bills.filter((b) => b.customerId === person.id)}
+          business={business} businessName={ownName} partial={partial} onBack={goBack} onEntry={setWriting}
+          onBill={tabs.includes("Bills") && person.partyType !== "supplier" && !staffIds.has(person.id) ? () => openTab("Bills", person.id) : null} onPrint={openPrint} billPage={(b) => billHtml(b, business)}
+          edit={staffIds.has(person.id) ? null : <EditPerson person={person} onSave={saveParty} />} billActions={billActions} staff={member ? <StaffActions staff={member} /> : null} />
+      ) : null;
+    }
+    if (kind === "vehicle") { const v = one(vehicles); return v ? <VehiclePage key={key} lang={lang} vehicle={v} entries={myEntries} trips={trips} today={today} onBack={goBack} onEntry={setWriting} onSave={saveVehicle} /> : null; }
+    if (kind === "trip") {
+      const t = one(trips);
+      return t ? <TripPage key={key} lang={lang} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} entries={myEntries} vehicle={t.vehicleId ? truck(t.vehicleId) : ""} driver={nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || ""} onBack={goBack} onEntry={setWriting} onStatus={(status) => saveTripStatus(t.id, status)} actions={<TripActions trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} billed={bills.some((b) => b.status !== "cancelled" && b.lines.some((l) => (l as { tripId?: string }).tripId === t.id))} onGone={() => go({ tab: "Trips" })} />} /> : null;
+    }
+    if (kind === "account") {
+      const a = one(myAccounts);
+      const rs = (v: number) => `${v < 0 ? "-" : ""}${formatRupees(Math.abs(v))}`;
+      return a ? <AccountPage key={key} lang={lang} account={a} entries={myEntries} onBack={goBack} actions={<TransferButton from={a.id} />} onPrint={() => {
+        const b = accountRows(a, myEntries);
+        openPrint(bookHtml({ title: a.name, business: ownName, address: business.address, period: dayWord(lang, today), head: [w("date"), w("detail"), w("in"), w("out"), w("balance")], right: [2, 3, 4], print: w("print"),
+          rows: [{ cells: ["", w("opening"), "", "", rs(b.opening)] }, ...b.rows.map((x) => ({ cells: [dayWord(lang, dayOf(x.entry.occurredAt)), [typeWord(lang, x.entry.type), nameOf(x.entry.borrowLendId ?? ""), x.entry.note].filter(Boolean).join(" · "), x.change > 0 ? formatRupees(x.change) : "", x.change < 0 ? formatRupees(-x.change) : "", rs(x.after)] })), { cells: ["", w("balance"), "", "", rs(b.closing)], bold: true }] }));
+      }} /> : null;
+    }
+    const label = (title: string, sub: string, tag: string, facts: Array<[WordKey, React.ReactNode]>, actions: React.ReactNode = null) => <LabelPage key={key} lang={lang} title={title} sub={sub} tag={tag} entries={myEntries} facts={facts} onBack={goBack}>{actions}</LabelPage>;
+    if (kind === "crop") { const c = one(parseCrops(doc(folder, "crops.json")?.body)); const full = allCrops(doc(folder, "crops.json")?.body).find((x) => x.id === openId); return c ? label(c.name, cropLine(c), `crop:${c.id}`, [], full ? <CropActions crop={full} /> : null) : null; }
+    if (kind === "booking") {
+      const b = one(parseBookings(doc(folder, "bookings.json")?.body).bookings);
+      if (!b) return null;
+      const m = bookingMoney(b, myEntries); const full = allBookings(doc(folder, "bookings.json")?.body).bookings.find((x) => x.id === b.id);
+      return label(b.name, [b.number, b.title, bookingDates(b), bookingStatus(b)].filter(Boolean).join(" · "), `bkg:${b.id}`, [["phone", b.phone], ["total", formatRupees(m.totalPaise)], ["dueAfter", formatRupees(Math.max(0, m.balancePaise))]], full ? <BookingActions booking={full} /> : null);
+    }
+    if (kind === "site") { const x = one(allSites(doc(folder, "sites.json")?.body)); return x ? label(x.name, x.clientName, `site:${x.id}`, [["customer", x.clientName ? <Open kind="person" id={x.clientId}>{x.clientName}</Open> : ""], ["date", x.startDate ? dayWord(lang, x.startDate) : ""]], <SiteActions site={x} />) : null; }
+    const j = one(readJobsFile(doc(folder, "jobs.json")?.body).items);
+    return j ? label(j.title, [j.number, j.customerName].filter(Boolean).join(" · "), `job:${j.id}`, [["customer", j.customerName ? <Open kind="person" id={j.customerId}>{j.customerName}</Open> : ""], ["phone", j.phone], ["date", dayWord(lang, j.date)], ["note", j.details]]) : null;
+  }
+  const record = detail();
+  const source: EntrySource = { lang, profile: active, accounts: myAccounts, parties: partiesHere.filter((p) => !staffIds.has(p.id)), today, send: sendEntry, addPerson, onDone: () => void load() };
   const title = tabWord(lang, shown, { business: isBusiness(active), packId: active.packId });
 
   return (
-    <Shell lang={lang} setLang={setLang} profiles={profiles} active={active} onProfile={setActiveId} tabs={tabs} shown={shown} onTab={setTab}
-      onNew={() => setWriting({ kind: "income" })} onRefresh={() => void load()} refreshing={loading} onSignOut={() => void logout()}>
-      {writing ? <EntryDialog key={`${active.id}-${writing.kind}-${writing.partyId ?? ""}`} source={source} start={writing} onClose={() => setWriting(null)} /> : null}
+    <WorkContext.Provider value={work}><LookContext.Provider value={look}>
+    <Shell lang={lang} setLang={setLang} profiles={profiles} active={active} onProfile={(id) => go({ business: id })} tabs={tabs} shown={shown} onTab={(t) => openTab(t)}
+      onNew={() => setWriting({ kind: "income" })} onRefresh={() => void load()} refreshing={loading} onSignOut={() => void logout()} onAddBusiness={() => setAddingBusiness(true)}>
+      {addingBusiness ? <Sheet title={word(lang, "addBusiness")} onClose={() => setAddingBusiness(false)}><AddBusiness taken={profiles.map((p) => p.packId)} onSave={addBusiness} onDone={() => setAddingBusiness(false)} /></Sheet> : null}
+      {writing ? <EntryDialog key={`${active.id}-${writing.kind}-${writing.partyId ?? ""}-${writing.about ?? ""}`} source={source} start={writing} onClose={() => setWriting(null)} /> : null}
       <div className="grid gap-5 [&>*]:min-w-0">
       {error ? <p role="alert" className="rounded-xl border border-red-400/40 px-4 py-3 text-sm text-red-300">{word(lang, "loadFail")}</p> : null}
 
+      {record ? record : <>
       {shown === "Overview" ? (
         <HomePage key={active.id} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
-          file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => { setTab(t); window.scrollTo({ top: 0 }); }} onEntry={setWriting} />
+          file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} />
       ) : shown === "Entries" ? (
-        <EntriesPage key={active.id} lang={lang} title={title} entries={myEntries} parties={parties} photos={photoIndex} onPhoto={(f) => void openPhoto(f)} partial={partial} onNew={() => setWriting({ kind: "income" })} />
+        <EntriesPage key={active.id} lang={lang} title={title} entries={myEntries} parties={parties} partial={partial} onNew={() => setWriting({ kind: "income" })} />
       ) : shown === "Customers" ? (
-        <PeoplePage key={active.id} lang={lang} title={title} profile={active} parties={partiesHere.filter((p) => !staffIds.has(p.id))} businessName={ownName} onEntry={setWriting} addPerson={addPerson} onDone={() => void load()} />
-      ) : <Heading title={title} />}
+        <PeoplePage key={active.id} lang={lang} title={title} profile={active} parties={partiesHere.filter((p) => !staffIds.has(p.id))} businessName={ownName} onEntry={setWriting} onPerson={openPerson} addPerson={addPerson} onDone={() => void load()} />
+      ) : shown === "Vehicles" ? (
+        <VehiclesPage key={active.id} lang={lang} title={title} vehicles={vehicles} entries={myEntries} trips={trips} today={today} onOpen={(id) => open("vehicle", id)} onSave={saveVehicle} />
+      ) : shown === "Accounts" ? <AccountsPage key={active.id} title={title} api={accountApi} />
+        : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
+        : shown === "Bookings" ? <BookingsPage key={active.id} title={title} /> : shown === "Pattis" ? <PattisPage key={active.id} title={title} /> : shown === "Sites" ? <SitesPage key={active.id} title={title} />
+        : shown === "Purchases" ? <PurchasesPage key={active.id} title={title} /> : shown === "Stock" ? <StockPage key={active.id} title={title} /> : shown === "Report" ? null : <Heading title={title} />}
 
       {shown === "Trips" ? (
         <div className="grid gap-6">
-        <AddTrip profile={active} vehicles={vehicles} customers={myParties} accounts={myAccounts}
+        <AddTrip key={active.id} lang={lang} profile={active} vehicles={vehicles} customers={myParties.filter((p) => !staffIds.has(p.id))} accounts={myAccounts}
           drivers={staff.filter((p) => p.role !== "khalasi")}
           file={tripsDoc?.body} rev={tripsDoc?.rev ?? 0} folder={folder} onDone={load} />
-        <Card title="Trips">
-          <SimpleTable rows={trips.slice().reverse().map((t) => ({ ...t, vehicleId: vehicles.find((v) => v.id === t.vehicleId)?.number || t.vehicleId, date: dayWord("en", t.date) || t.date, freight: rupeesToPaise(t.freight) ? formatRupees(rupeesToPaise(t.freight) ?? 0) : t.freight }))} cols={[["number", "Trip"], ["date", "Date"], ["vehicleId", "Truck"], ["customerName", "Customer"], ["from", "From"], ["to", "To"], ["material", "Material"], ["freight", "Freight"], ["status", "Status"]]} />
-        </Card>
+        <Panel title={`${word(lang, "trips")} (${trips.length})`}>
+          {trips.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noTrips")}</p> : <TripList lang={lang} trips={trips.slice().sort((x, y) => y.date.localeCompare(x.date) || y.number.localeCompare(x.number)).slice(0, 300)} />}
+        </Panel>
         </div>
-      ) : null}
-
-      {shown === "Vehicles" ? (
-        <Card title="Vehicles">
-          <SimpleTable rows={vehicles} cols={[["number", "Number"], ["type", "Type"], ["purchaseDate", "Bought"]]} />
-        </Card>
       ) : null}
 
       {shown === "Bills" ? (
         <div className="grid gap-6">
-        <AddBill profile={active} customers={myParties} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
-          trips={trips} vehicles={vehicles} />
-        <Card title="Supply bills">
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted"><tr><th className="py-2">Bill</th><th>Date</th><th>Customer</th><th className="text-right">Total</th><th /></tr></thead>
-            <tbody>
-              {bills.slice().reverse().map((b) => (
-                <tr key={b.id} className="border-t border-hairline">
-                  <td className="py-2">{b.number}{b.status === "cancelled" ? " (cancelled)" : ""}</td><td>{b.date}</td><td>{b.customerName}</td>
-                  <td className="text-right">{formatRupees(billTotalPaise(b))}</td>
-                  <td className="text-right"><button className="text-primary" onClick={() => {
-                    const w = window.open("", "_blank");
-                    if (w) { w.document.open(); w.document.write(billHtml(b, business)); w.document.close(); }
-                  }}>Print / PDF</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <AddBill key={`${active.id}-${billFor}`} lang={lang} start={billFor} profile={active} customers={myParties.filter((p) => !staffIds.has(p.id))} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
+          trips={trips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billHtml(b, business))} />
+        <Panel title={`${word(lang, "supplyBills")} (${bills.length})`}>
+          {bills.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noBills")}</p> : <ul>
+            {bills.slice().reverse().map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-3 border-t border-hairline py-2.5 text-sm first:border-0">
+                <button type="button" disabled={!partiesHere.some((p) => p.id === b.customerId)} onClick={() => openPerson(b.customerId ?? "")} className="min-h-11 min-w-0 flex-1 basis-40 text-left enabled:hover:underline"><span className="block truncate">{b.customerName}</span><span className="block text-xs text-muted">{[b.number, dayWord(lang, b.date ?? ""), b.status === "cancelled" ? word(lang, "cancelled") : ""].filter(Boolean).join(" · ")}</span></button>
+                <span className={`shrink-0 tabular-nums ${b.status === "cancelled" ? "text-muted line-through" : ""}`}>{formatRupees(billTotalPaise(b))}</span>
+                <button type="button" onClick={() => openPrint(billHtml(b, business))} className="min-h-10 shrink-0 rounded-lg border border-hairline-strong px-3 text-xs hover:bg-white/5">{word(lang, "print")}</button>
+                {billActions(b)}
+              </li>
+            ))}
+          </ul>}
+        </Panel>
         </div>
       ) : null}
 
@@ -289,32 +454,18 @@ export function Dashboard() {
         <JobCards profile={active} folder={folder} file={doc(folder, "jobs.json")?.body} rev={doc(folder, "jobs.json")?.rev ?? 0} customers={myParties} accounts={myAccounts} onDone={load} />
       ) : null}
 
-      {shown === "Purchases" ? <Purchases file={doc(folder, "purchases.json")?.body} /> : null}
 
       {shown === "Godowns" ? <Godowns file={doc(folder, "godowns.json")?.body} products={doc(folder, "products.json")?.body} /> : null}
 
-      {shown === "Sites" ? (
-        <Sites folder={folder} sitesFile={doc(folder, "sites.json")?.body} hazriFile={doc(folder, "site-hazri.json")?.body}
-          hazriRev={doc(folder, "site-hazri.json")?.rev ?? 0} entries={myEntries} onDone={load} />
-      ) : null}
 
-      {shown === "Milk" ? (
-        <Milk members={doc(folder, "dairy-members.json")?.body} month={localToday().slice(0, 7)} monthDoc={(m: string) => doc(folder, monthFileName(m))?.body} />
-      ) : null}
 
-      {shown === "Bookings" ? <Bookings file={doc(folder, "bookings.json")?.body} entries={myEntries} /> : null}
 
-      {shown === "Pattis" ? <Pattis file={doc(folder, "pattis.json")?.body} today={localToday()} /> : null}
 
-      {shown === "Crops" ? <Crops file={doc(folder, "crops.json")?.body} entries={myEntries} /> : null}
 
-      {shown === "Fees" ? (
-        <Fees packId={active.packId} file={doc(folder, "fees.json")?.body} month={localToday().slice(0, 7)}
-          pending={Object.fromEntries(myParties.map((p) => [p.id, p.netPaise ?? 0]))} />
-      ) : null}
 
       {shown === "Attendance" ? (
         <div className="grid gap-6 [&>*]:min-w-0">
+          <StaffPanel />
           <Attendance folder={folder} file={doc(folder, "attendance.json")?.body} rev={doc(folder, "attendance.json")?.rev ?? 0}
             staff={staff} onDone={load} />
           <PfEsiCard staff={staff} marksFile={doc(folder, "attendance.json")?.body}
@@ -322,22 +473,19 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {shown === "Report" && isBusiness(active) ? (
-        <Standing p={position({
+      {shown === "Report" ? (
+        <ReportsPage key={active.id} lang={lang} title={title} business={isBusiness(active)} businessName={ownName} address={business.address} entries={myEntries} accounts={myAccounts} parties={partiesHere.filter((p) => !staffIds.has(p.id))}
+          today={today} partial={partial} person={nameOf} onPrint={openPrint}
+          standing={<Standing p={position({
           accounts: myAccounts.map((a) => ({ type: a.type ?? "bank", balancePaise: Math.round(Number(a.currentBalance) || 0) })),
           // Staff are khata parties too, but an advance to a driver is not a customer's udhaar: the app leaves them out, so this does.
           customerBalances: myParties.filter((p) => !staff.some((s) => s.id === p.id)).map((p) => p.netPaise ?? 0),
           supplierDues: partiesHere.filter((p) => p.partyType === "supplier").map((p) => -(p.netPaise ?? 0)),
           stockPaise: stockValue(doc(folder, "products.json")?.body),
           file: parsePosition(doc(folder, "position.json")?.body),
-        })} />
-      ) : null}
-
-      {shown === "Report" ? <Report profile={active} entries={myEntries} /> : null}
-
-      {shown === "Report" && isBusiness(active) ? (
-        <Gstr3bCard key={folder} folder={folder} files={folderDocs} purchasesFile={doc(folder, "purchases.json")?.body}
-          gstin={business.gstin ?? ""} businessName={business.tradeName || business.legalName || profileName(active)} />
+        })} />}
+          gst={<Gstr3bCard key={folder} folder={folder} files={folderDocs} purchasesFile={doc(folder, "purchases.json")?.body}
+          gstin={business.gstin ?? ""} businessName={business.tradeName || business.legalName || profileName(active)} />} />
       ) : null}
 
       {shown === "Calculators" ? (
@@ -354,8 +502,10 @@ export function Dashboard() {
       {shown === "Business" ? (
         <BusinessForm folder={folder} current={business} rev={doc(folder, "business.json")?.rev ?? 0} onDone={load} />
       ) : null}
+      </>}
       </div>
     </Shell>
+    </LookContext.Provider></WorkContext.Provider>
   );
 }
 
@@ -367,18 +517,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 // long customer name on a phone); before, it pushed the whole page sideways. The title wraps instead of running off.
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="min-w-0 rounded-2xl border border-hairline bg-surface p-5"><h2 className="mb-3 text-lg font-medium [overflow-wrap:anywhere]">{title}</h2><div className="overflow-x-auto">{children}</div></section>;
-}
-
-function SimpleTable({ rows, cols }: { rows: Array<Record<string, unknown>>; cols: Array<[string, string]> }) {
-  if (rows.length === 0) return <p className="text-sm text-muted">Nothing here yet. Items made in the app appear after the phone syncs.</p>;
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-left text-muted"><tr>{cols.map(([, h]) => <th key={h} className="py-2 pr-3">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={text(r.id) || String(i)} className="border-t border-hairline">{cols.map(([k]) => <td key={k} className="py-2 pr-3">{text(r[k])}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
-  );
 }
 
 // S97: "min-w-0 max-w-full" - a dropdown is as wide as its longest choice, so one long account or customer name made
@@ -446,140 +584,167 @@ const fileList = (file: unknown, key: string): unknown[] => {
   return Array.isArray(v) ? v : [];
 };
 
-function AddTrip({ profile, vehicles, customers, accounts, drivers, file, rev, folder, onDone }: {
-  profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; drivers: Array<{ id: string; name: string }>; file: unknown; rev: number; folder: string; onDone: () => void;
+function AddTrip({ lang, profile, vehicles, customers, accounts, drivers, file, rev, folder, onDone }: {
+  lang: Lang; profile: Profile; vehicles: Array<{ id: string; number?: string }>; customers: Party[]; accounts: Account[]; drivers: Array<{ id: string; name: string }>; file: unknown; rev: number; folder: string; onDone: () => void;
 }) {
   const blank: TripInput = { date: localToday(), vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: "", rst: "", challan: "", driverId: "", advance: "" };
   const [t, setT] = useState<TripInput>(blank);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<TripInput>) => setT({ ...t, ...patch });
-  const problems: Record<string, string> = { route: "Enter from and to.", freight: "Enter the freight.", creditNeedsCustomer: "Freight on credit needs a customer.", account: "Choose the account the money came into or went from.", advance: "Enter the advance as a number.", advanceNeedsDriver: "An advance needs the driver." };
+  const [ok, setOk] = useState(false);
+  const w = (k: WordKey) => word(lang, k);
+  const problems = { route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver" } as const;
+  // Quantity x rate is the freight, until another is typed.
+  const work = (patch: Partial<TripInput>) => { const n = { ...t, ...patch }; const p = linePaise({ quantity: n.quantity, rate: n.rate } as BillLineInput); set(p ? { ...patch, freight: String(p / 100) } : patch); };
   async function save() {
     const p = tripProblem(t);
-    if (p) { setMsg(problems[p] ?? "Check the trip."); return; }
+    if (p) { setOk(false); setMsg(w(problems[p])); return; }
     setBusy(true); setMsg(null);
     try {
       const saved = await saveFresh(folder, "trips.json", file, rev, (f) => {
         const built = buildTrip(t, fileSeq(f), profile);
         return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, trips: [...fileList(f, "trips"), built.trip] }, result: built };
       });
-      if (!saved) { setMsg("Could not save the trip."); return; }
+      if (!saved) { setOk(false); setMsg(w("failed")); return; }
       const { trip, entries } = saved;
-      const ok = await pushEntries(entries);
+      const sent = await pushEntries(entries).catch(() => false);
       setT(blank);
-      setMsg(ok ? `Trip ${String(trip.number)} saved. It reaches the phone on its next sync.` : `Trip ${String(trip.number)} saved, but its freight entry was refused. Add it in the app.`);
+      setOk(sent);
+      setMsg(`${String(trip.number)}: ${w(sent ? "saved" : "tripHalf")}`);
       onDone();
     } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
     finally { setBusy(false); }
   }
+  const label = "grid min-w-0 gap-1.5 text-sm text-muted";
   return (
-    <Card title="Add a trip">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <input type="date" value={t.date} onChange={(e) => set({ date: e.target.value })} className={input} />
-        <select value={t.vehicleId} onChange={(e) => set({ vehicleId: e.target.value })} className={input}>
-          <option value="">Truck...</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.number ?? v.id}</option>)}
-        </select>
-        <select value={t.customerId} onChange={(e) => { const c = customers.find((x) => x.id === e.target.value); set({ customerId: e.target.value, customerName: c?.name ?? "" }); }} className={input}>
-          <option value="">Customer...</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <input value={t.from} onChange={(e) => set({ from: e.target.value })} placeholder="From" maxLength={60} className={input} />
-        <input value={t.to} onChange={(e) => set({ to: e.target.value })} placeholder="To" maxLength={60} className={input} />
-        <input value={t.material} onChange={(e) => set({ material: e.target.value })} placeholder="Material" maxLength={40} className={input} />
-        <input value={t.quantity} onChange={(e) => set({ quantity: e.target.value })} placeholder="Quantity" inputMode="decimal" className={input} />
-        <input value={t.rate} onChange={(e) => set({ rate: e.target.value })} placeholder="Rate (₹)" inputMode="decimal" className={input} />
-        <input value={t.freight} onChange={(e) => set({ freight: e.target.value })} placeholder="Freight (₹)" inputMode="decimal" className={input} />
-        <select value={t.freightMode} onChange={(e) => set({ freightMode: e.target.value as TripInput["freightMode"] })} className={input}>
-          <option value="credit">Freight on credit (customer owes)</option><option value="received">Freight received now</option><option value="later">Decide later</option>
-        </select>
-        <select value={t.driverId} onChange={(e) => set({ driverId: e.target.value })} className={input}>
-          <option value="">Driver (optional)...</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-        </select>
-        <input value={t.advance} onChange={(e) => set({ advance: e.target.value })} placeholder="Advance to driver (₹, optional)" inputMode="decimal" className={input} />
-        {t.freightMode === "received" || (rupeesToPaise(t.advance) ?? 0) > 0 ? (
-          <select value={t.accountId} onChange={(e) => set({ accountId: e.target.value })} className={input}>
-            <option value="">Account (freight in / advance out)...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        ) : null}
-        <input value={t.rst} onChange={(e) => set({ rst: e.target.value })} placeholder="RST no (optional)" maxLength={20} className={input} />
+    <Panel title={w("newTrip")}>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <label className={label}>{w("date")}<input type="date" value={t.date} onChange={(e) => { if (e.target.value) set({ date: e.target.value }); }} className={field} /></label>
+        <label className={label}>{w("vehicle")}<select value={t.vehicleId} onChange={(e) => set({ vehicleId: e.target.value })} className={field}><option value="">{w("none")}</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.number ?? v.id}</option>)}</select></label>
+        <label className={label}>{w("tFrom")}<input value={t.from} onChange={(e) => set({ from: e.target.value })} maxLength={60} className={field} /></label>
+        <label className={label}>{w("tTo")}<input value={t.to} onChange={(e) => set({ to: e.target.value })} maxLength={60} className={field} /></label>
+        <label className={`${label} col-span-2`}>{w("customer")}<select value={t.customerId} onChange={(e) => { const c = customers.find((x) => x.id === e.target.value); set({ customerId: e.target.value, customerName: c?.name ?? "" }); }} className={field}><option value="">{w("chooseCustomer")}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className={label}>{w("material")}<input value={t.material} onChange={(e) => set({ material: e.target.value })} maxLength={40} className={field} /></label>
+        <label className={label}>{w("rst")}<input value={t.rst} onChange={(e) => set({ rst: e.target.value })} maxLength={20} className={field} /></label>
+        <label className={label}>{w("qty")}<input value={t.quantity} onChange={(e) => work({ quantity: e.target.value })} inputMode="decimal" className={field} /></label>
+        <label className={label}>{w("unit")}<select value={t.unit} onChange={(e) => set({ unit: e.target.value })} className={field}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></label>
+        <label className={label}>{w("rate")}<input value={t.rate} onChange={(e) => work({ rate: e.target.value })} inputMode="decimal" className={field} /></label>
+        <label className={label}>{w("freightRs")}<input value={t.freight} onChange={(e) => set({ freight: e.target.value })} inputMode="decimal" className={field} /></label>
+        <label className={label}>{w("freightHow")}<select value={t.freightMode} onChange={(e) => set({ freightMode: e.target.value as TripInput["freightMode"] })} className={field}><option value="credit">{w("fCredit")}</option><option value="received">{w("fNow")}</option><option value="later">{w("fLater")}</option></select></label>
+        <label className={label}>{w("driver")}<select value={t.driverId} onChange={(e) => set(e.target.value ? { driverId: e.target.value } : { driverId: "", advance: "" })} className={field}><option value="">{w("none")}</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        {t.driverId ? <label className={label}>{w("advance")}<input value={t.advance} onChange={(e) => set({ advance: e.target.value })} inputMode="decimal" className={field} /></label> : null}
+        {t.freightMode === "received" || (rupeesToPaise(t.advance) ?? 0) > 0 ? <label className={label}>{w("account")}<select value={t.accountId} onChange={(e) => set({ accountId: e.target.value })} className={field}><option value="">{w("chooseAccount")}</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label> : null}
       </div>
-      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-      <button disabled={busy} onClick={() => void save()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save trip</button>
-    </Card>
+      {msg ? <p role={ok ? "status" : "alert"} className={`mt-3 text-sm ${ok ? "text-emerald-400" : "text-red-400"}`}>{msg}</p> : null}
+      <button type="button" disabled={busy} onClick={() => void save()} className="mt-4 min-h-12 w-full rounded-xl bg-primary px-6 font-medium text-black hover:bg-primary-soft disabled:opacity-60 sm:w-auto">{busy ? w("saving") : w("saveTrip")}</button>
+    </Panel>
   );
 }
 
-function AddBill({ profile, customers, file, rev, folder, onDone, trips, vehicles }: {
-  profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
+/** Opens a page to print or save as PDF. */
+function openPrint(html: string) {
+  const w = window.open("", "_blank");
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+}
+
+const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
+/** S110: a card for each load with its names written out, in the page's language; a new customer can be added here. */
+function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, trips, vehicles, addPerson, onPrint }: {
+  lang: Lang; start: string; profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
+  addPerson: EntrySource["addPerson"]; onPrint: (b: Bill) => void;
 }) {
+  const w = (k: WordKey) => word(lang, k);
   const today = localToday();
   const emptyLine: BillLineInput = { date: today, rst: "", vehicle: "", place: "", material: "", quantity: "", unit: "ton", rate: "" };
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(customers.some((c) => c.id === start) ? start : "");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<BillLineInput[]>([emptyLine]);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [made, setMade] = useState<Bill | null>(null);
   const [busy, setBusy] = useState(false);
   const total = lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
-  const setLine = (i: number, patch: Partial<BillLineInput>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const setLine = (i: number, patch: Partial<BillLineInput>) => { setMsg(null); setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l))); };
+  const onBill = new Set(lines.map((l) => l.tripId).filter(Boolean));
+  const ready = customerId ? tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id)) : [];
+  const numberOf = (id?: string) => vehicles.find((v) => v.id === id)?.number ?? "";
+
   async function save() {
-    const customer = customers.find((c) => c.id === customerId);
-    if (!customer) { setMsg("Choose the customer."); return; }
-    if (total <= 0) { setMsg("Add at least one line with quantity and rate."); return; }
-    setBusy(true); setMsg(null);
+    const known = customers.find((c) => c.id === customerId);
+    const isNew = customerId === "new" && name.trim().length >= 2;
+    if (!known && !isNew) { setMsg({ ok: false, text: w("chooseCustomer") }); return; }
+    if (total <= 0) { setMsg({ ok: false, text: w("pLine") }); return; }
+    setBusy(true); setMsg(null); setMade(null);
     try {
+      let id = known?.id ?? "";
+      const customerName = known?.name ?? name.trim();
+      if (!id) {
+        const added = await addPerson(customerName, phone.trim());
+        if (!added) { setMsg({ ok: false, text: w("failed") }); return; }
+        id = added;
+      }
       const saved = await saveFresh(folder, "supply-bills.json", file, rev, (f) => {
-        const built = buildBill({ date, customerId, customerName: customer.name, notes, lines }, fileSeq(f), profile);
+        const built = buildBill({ date, customerId: id, customerName, notes, lines }, fileSeq(f), profile);
         return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, bills: [...fileList(f, "bills"), built.bill] }, result: built };
       });
-      if (!saved) { setMsg("Could not save the bill."); return; }
-      const { bill, entry } = saved;
-      const ok = await pushEntries([entry]);
-      setLines([emptyLine]); setNotes("");
-      setMsg(ok ? `Bill ${bill.number} saved and added to ${customer.name}'s khata.` : `Bill ${bill.number} saved, but the khata entry was refused. Add it in the app.`);
+      if (!saved) { setMsg({ ok: false, text: w("failed") }); return; }
+      const ok = await pushEntries([saved.entry]).catch(() => false);
+      setLines([emptyLine]); setNotes(""); setName(""); setPhone(""); setCustomerId("");
+      setMade(saved.bill);
+      setMsg({ ok, text: `${saved.bill.number}: ${w(ok ? "billSaved" : "billHalf")}` });
       onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
+    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg({ ok: false, text: w("offline") }); }
     finally { setBusy(false); }
   }
+  const label = "grid min-w-0 gap-1.5 text-sm text-muted";
   return (
-    <Card title="Make a supply bill">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className={input}>
-          <option value="">Customer...</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" maxLength={300} className={input} />
+    <Panel title={w("makeBill")}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={label}>{w("customer")}
+          <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setMsg(null); }} className={field}>
+            <option value="">{w("chooseCustomer")}</option><option value="new">{w("newCustomer")}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></label>
+        <label className={label}>{w("billDate")}<input type="date" value={date} required onChange={(e) => { if (e.target.value) setDate(e.target.value); }} className={field} /></label>
+        {customerId === "new" ? <>
+          <label className={label}>{w("person")}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} /></label>
+          <label className={label}>{w("phone")}<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={15} className={field} /></label>
+        </> : null}
       </div>
-      <div className="mt-4 grid gap-2">
+      {ready.length > 0 ? (
+        <button type="button" onClick={() => setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))])}
+          className="mt-3 min-h-11 rounded-xl border border-primary px-4 text-sm text-primary">{w("bringTrips")} ({ready.length})</button>
+      ) : null}
+      <div className="mt-4 grid gap-3">
         {lines.map((l, i) => (
-          <div key={i} className="grid gap-2 sm:grid-cols-8">
-            <input type="date" value={l.date} onChange={(e) => setLine(i, { date: e.target.value })} className={input} />
-            <input value={l.rst} onChange={(e) => setLine(i, { rst: e.target.value })} placeholder="RST" maxLength={20} className={input} />
-            <input value={l.vehicle} onChange={(e) => setLine(i, { vehicle: e.target.value })} placeholder="Truck no" maxLength={20} className={input} />
-            <input value={l.place} onChange={(e) => setLine(i, { place: e.target.value })} placeholder="Place" maxLength={40} className={input} />
-            <input value={l.material} onChange={(e) => setLine(i, { material: e.target.value })} placeholder="Material" maxLength={40} className={input} />
-            <input value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} placeholder="Qty (ton)" inputMode="decimal" className={input} />
-            <input value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} placeholder="Rate" inputMode="decimal" className={input} />
-            <p className="self-center text-right text-sm">{linePaise(l) !== null ? formatRupees(linePaise(l) as number) : "-"}</p>
-          </div>
+          <fieldset key={i} className="min-w-0 rounded-xl border border-hairline-strong p-3">
+            <div className="mb-2 flex min-h-8 items-center justify-between gap-3 text-sm"><span className="text-muted">{w("load")} {i + 1}</span>
+              <span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(linePaise(l) ?? 0)}</b>{lines.length > 1 ? <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} className="min-h-9 text-xs text-muted hover:text-foreground">{w("removeLoad")}</button> : null}</span></div>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <label className={label}>{w("date")}<input type="date" value={l.date} onChange={(e) => setLine(i, { date: e.target.value })} className={field} /></label>
+              <label className={label}>{w("truckNo")}<input value={l.vehicle} list="aqvik-trucks" onChange={(e) => setLine(i, { vehicle: e.target.value })} maxLength={20} className={field} /></label>
+              <label className={label}>{w("rst")}<input value={l.rst} onChange={(e) => setLine(i, { rst: e.target.value })} maxLength={20} className={field} /></label>
+              <label className={label}>{w("place")}<input value={l.place} onChange={(e) => setLine(i, { place: e.target.value })} maxLength={40} className={field} /></label>
+              <label className={label}>{w("material")}<input value={l.material} onChange={(e) => setLine(i, { material: e.target.value })} maxLength={40} className={field} /></label>
+              <label className={label}>{w("qty")}<input value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} inputMode="decimal" className={field} /></label>
+              <label className={label}>{w("unit")}<select value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={field}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></label>
+              <label className={label}>{w("rate")}<input value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} inputMode="decimal" className={field} /></label>
+            </div>
+          </fieldset>
         ))}
+        <datalist id="aqvik-trucks">{vehicles.map((v) => (v.number ? <option key={v.id} value={v.number} /> : null))}</datalist>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button onClick={() => setLines([...lines, { ...emptyLine, date: lines[lines.length - 1]?.date ?? today }])} className="rounded-xl border border-hairline px-4 py-2 text-sm">+ Line</button>
-        {customerId ? (() => {
-          const onBill = new Set(lines.map((l) => l.tripId).filter(Boolean));
-          const ready = tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id));
-          const numberOf = (id?: string) => vehicles.find((v) => v.id === id)?.number ?? "";
-          return ready.length > 0 ? (
-            <button onClick={() => setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))])}
-              className="rounded-xl border border-primary px-4 py-2 text-sm text-primary">Bring in {ready.length} finished trip{ready.length === 1 ? "" : "s"}</button>
-          ) : null;
-        })() : null}
-        <p className="text-sm">Total <b>{formatRupees(total)}</b></p>
+      <button type="button" onClick={() => { const last = lines[lines.length - 1] ?? emptyLine; setLines([...lines, { ...emptyLine, date: last.date, place: last.place, material: last.material, unit: last.unit, rate: last.rate }]); }} className="mt-3 min-h-11 rounded-xl border border-hairline-strong px-4 text-sm hover:bg-white/5">{w("addLoad")}</button>
+      <input value={notes} onChange={(e) => setNotes(e.target.value)} aria-label={w("note")} placeholder={w("note")} maxLength={300} className={`${field} mt-3`} />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+        <p className="text-sm text-muted">{w("total")} <b className="ml-1 text-2xl font-semibold tabular-nums text-foreground">{formatRupees(total)}</b></p>
+        <button type="button" disabled={busy} onClick={() => void save()} className="min-h-12 rounded-xl bg-primary px-6 font-medium text-black hover:bg-primary-soft disabled:opacity-60">{busy ? w("saving") : w("saveBill")}</button>
       </div>
-      {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-      <button disabled={busy} onClick={() => void save()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save bill</button>
-    </Card>
+      {msg ? <div className="mt-3 flex flex-wrap items-center gap-3"><p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`}>{msg.text}</p>
+        {made ? <button type="button" onClick={() => onPrint(made)} className="min-h-10 rounded-lg border border-hairline-strong px-3 text-sm hover:bg-white/5">{w("print")}</button> : null}</div> : null}
+    </Panel>
   );
 }
 
@@ -726,67 +891,6 @@ function ClientWork({ profile, folder, file, rev, clients, accounts, onDone }: {
 }
 
 /* ---- S51: the open profile's month and the last six, printable ---- */
-/** A signed amount with the minus before the rupee sign: -₹2,200.00, not ₹-2,200.00. */
-const signedRupees = (paise: number) => (paise < 0 ? `-${formatRupees(-paise)}` : formatRupees(paise));
-
-function Report({ profile, entries }: { profile: Profile; entries: Entry[] }) {
-  const months = lastMonths(localToday(), 6);
-  const [month, setMonth] = useState(months[months.length - 1] ?? "");
-  const trend = monthTrend(entries, months);
-  const point = trend.find((p) => p.month === month) ?? { month, inPaise: 0, outPaise: 0 };
-  const lent = entries.filter((e) => monthOf(e.occurredAt) === month && (e.type === "lend" || e.type === "borrow_repayment")).reduce((s, e) => s + e.amount, 0);
-  const big = biggestSpends(entries, month);
-  const peak = Math.max(1, ...trend.map((p) => Math.max(p.inPaise, p.outPaise)));
-
-  function print() {
-    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
-    const rows = trend.map((p) => `<tr><td>${monthName(p.month)}</td><td style="text-align:right">${formatRupees(p.inPaise)}</td><td style="text-align:right">${formatRupees(p.outPaise)}</td><td style="text-align:right">${signedRupees(p.inPaise - p.outPaise)}</td></tr>`).join("");
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Profile report</title><style>body{font-family:Arial,sans-serif;margin:28px;color:#111}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}table{width:100%;border-collapse:collapse}</style></head><body>
-<h1 style="margin:0">Profile report</h1><p style="color:#666">${esc(profileName(profile))} · ${monthName(month)}</p>
-<p>Earned: <b>${formatRupees(point.inPaise)}</b> · Spent: <b>${formatRupees(point.outPaise)}</b> · Left: <b>${signedRupees(point.inPaise - point.outPaise)}</b></p>
-<h3>Last six months</h3><table><tr><th></th><th style="text-align:right">Earned</th><th style="text-align:right">Spent</th><th style="text-align:right">Left</th></tr>${rows}</table>
-<p style="margin-top:24px;font-size:10px;color:#6b7280">Made with <b style="color:#0b2a5b;letter-spacing:2px">AQVIK</b> · free money &amp; business app · aqvik.com</p>
-</body></html>`;
-    const w = window.open("", "_blank");
-    if (w) { w.document.open(); w.document.write(html); w.document.close(); w.focus(); w.print(); }
-  }
-
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="-mx-1 flex gap-2 overflow-x-auto whitespace-nowrap px-1">
-        {months.slice().reverse().map((m) => (
-          <button key={m} onClick={() => setMonth(m)} className={`shrink-0 rounded-full border px-3 py-1 text-sm ${m === month ? "border-primary bg-primary text-black" : "border-hairline"}`}>{monthName(m)}</button>
-        ))}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Earned" value={formatRupees(point.inPaise)} />
-        <Stat label="Spent" value={formatRupees(point.outPaise)} />
-        <Stat label="Left" value={signedRupees(point.inPaise - point.outPaise)} />
-      </div>
-      {lent > 0 ? <p className="text-sm text-muted">Lent or repaid this month (not spending): {formatRupees(lent)}</p> : null}
-      {big.length > 0 ? (
-        <Card title="Biggest spends">
-          <table className="w-full text-sm"><tbody>
-            {big.map((e, i) => <tr key={e.id ?? i} className="border-t border-hairline"><td className="py-2">{dayOf(e.occurredAt)}</td><td className="max-w-[28ch] truncate">{e.note ?? ""}</td><td className="text-right">{formatRupees(e.amount)}</td></tr>)}
-          </tbody></table>
-        </Card>
-      ) : null}
-      <Card title="Last six months">
-        <div className="grid gap-3">
-          {trend.map((p) => (
-            <div key={p.month} className="grid gap-1">
-              <p className={`text-xs ${p.month === month ? "text-foreground" : "text-muted"}`}>{monthName(p.month)} · left {signedRupees(p.inPaise - p.outPaise)}</p>
-              <div className="h-1.5 rounded bg-emerald-400" style={{ width: `${Math.round((p.inPaise / peak) * 100)}%` }} />
-              <div className="h-1.5 rounded bg-red-400" style={{ width: `${Math.round((p.outPaise / peak) * 100)}%` }} />
-            </div>
-          ))}
-          <p className="text-xs text-muted">Green: earned. Red: spent.</p>
-        </div>
-      </Card>
-      <button onClick={print} className="justify-self-start rounded-xl bg-primary px-4 py-2 font-medium text-black">Print / PDF</button>
-    </div>
-  );
-}
 
 /* ---- S61: job cards (service and workshop profiles), the same "jobs.json" the app keeps ---- */
 
@@ -901,7 +1005,7 @@ function JobCards({ profile, folder, file, rev, customers, accounts, onDone }: {
               <tbody>
                 {jobs.slice(0, 200).map((j) => (
                   <tr key={j.id} className="border-t border-hairline">
-                    <td className="py-2">{j.number}</td><td>{j.customerName}</td><td className="max-w-[24ch] truncate">{j.title}</td>
+                    <td className="py-2"><Open kind="job" id={j.id}>{j.number}</Open></td><td>{j.customerId ? <Open kind="person" id={j.customerId}>{j.customerName}</Open> : j.customerName}</td><td className="max-w-[24ch] truncate">{j.title}</td>
                     <td className={isLate(j, today) ? "text-red-400" : ""}>{j.dueDate}</td><td>{label[j.status]}</td>
                     <td className="whitespace-nowrap py-1 text-right">
                       {j.status === "received" ? <button disabled={busy} onClick={() => void setStatus(j, "ready")} className="text-primary">Mark ready</button> : null}
@@ -939,218 +1043,6 @@ function JobCards({ profile, folder, file, rev, customers, accounts, onDone }: {
 
 /* ---- S61: purchases a shop entered in the app, read here ---- */
 
-/* ---- S79: a contractor's sites, from the app's "sites.json"; hazri can be marked here (the app's "site-hazri.json"). ---- */
-function Sites({ folder, sitesFile, hazriFile, hazriRev, entries, onDone }: {
-  folder: string; sitesFile: unknown; hazriFile: unknown; hazriRev: number; entries: Entry[]; onDone: () => void;
-}) {
-  const sites = parseSites(sitesFile);
-  const hazri = parseHazri(hazriFile);
-  const today = localToday();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [date, setDate] = useState(today);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const open = sites.find((x) => x.id === openId) ?? null;
-  const MARK: Record<HazriMark, string> = { P: "Full day", H: "Half day", A: "Absent" };
-
-  async function mark(siteId: string, staffId: string, m: HazriMark) {
-    setBusy(true); setMsg(null);
-    try {
-      const current = parseHazri(hazriFile)[siteId]?.[date]?.[staffId];
-      const ok = await saveFresh(folder, "site-hazri.json", hazriFile, hazriRev, (f) => ({ next: withHazriIn(f, siteId, date, staffId, current === m ? null : m), result: true }));
-      setMsg(ok ? null : "Could not save."); onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-
-  if (sites.length === 0) {
-    return <Card title="Sites"><p className="text-sm text-muted">No sites yet. Add a site in the AQVIK app; its expenses, running bills, payments and labour hazri show here.</p></Card>;
-  }
-  const ordered = [...sites].sort((a, b) => (a.status === b.status ? b.startDate.localeCompare(a.startDate) : a.status === "running" ? -1 : 1));
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <Card title={`Sites (${sites.length})`}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-muted"><tr><th className="py-2">Site</th><th>Client</th><th className="text-right">Billed + received</th><th className="text-right">Spent</th><th className="text-right">Wages owed</th><th className="text-right">Profit</th><th /></tr></thead>
-            <tbody>
-              {ordered.map((site) => {
-                const m = siteMoney(site, entries, hazri);
-                return (
-                  <tr key={site.id} className="border-t border-hairline">
-                    <td className="py-2">{site.name}{site.status === "done" ? " (finished)" : ""}</td><td>{site.clientName || "-"}</td>
-                    <td className="text-right">{formatRupees(m.earnedPaise)}</td><td className="text-right">{formatRupees(m.spentPaise)}</td>
-                    <td className="text-right">{formatRupees(m.labourDuePaise)}</td>
-                    <td className={`text-right ${m.profitPaise < 0 ? "text-red-400" : ""}`}>{formatRupees(m.profitPaise)}</td>
-                    <td className="text-right"><button className="text-primary" onClick={() => setOpenId(openId === site.id ? null : site.id)}>{openId === site.id ? "Close" : "Open"}</button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      {open ? (() => {
-        const m = siteMoney(open, entries, hazri);
-        const lines = workerLines(open, hazri, entries);
-        const day = hazri[open.id]?.[date] ?? {};
-        return (
-          <Card title={open.name}>
-            <div className="mb-4 grid gap-3 sm:grid-cols-3">
-              <Stat label="Received from client" value={formatRupees(m.receivedPaise)} />
-              <Stat label="Running bills (credit)" value={formatRupees(m.billedPaise)} />
-              <Stat label={m.contractLeftPaise === null ? "Spent" : "Still to bill on contract"} value={formatRupees(m.contractLeftPaise === null ? m.spentPaise : m.contractLeftPaise)} />
-            </div>
-            <label className="mb-3 grid max-w-xs gap-1 text-xs text-muted">Hazri for<input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} className={input} /></label>
-            {lines.length === 0 ? <p className="text-sm text-muted">No labour on this site yet. Add workers to the site in the AQVIK app.</p> : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{date === today ? "Today" : date}</th><th className="text-right">Days</th><th className="text-right">Earned</th><th className="text-right">Paid</th><th className="text-right">Due</th></tr></thead>
-                  <tbody>
-                    {lines.map((l) => (
-                      <tr key={l.worker.staffId} className="border-t border-hairline">
-                        <td className="py-2">{l.worker.name}</td>
-                        <td className="whitespace-nowrap">
-                          {(["P", "H", "A"] as HazriMark[]).map((mk) => (
-                            <button key={mk} disabled={busy} onClick={() => void mark(open.id, l.worker.staffId, mk)}
-                              className={`mr-1 rounded-full border px-3 py-1 text-xs ${day[l.worker.staffId] === mk ? "border-primary bg-primary text-black" : "border-hairline"}`}>{MARK[mk]}</button>
-                          ))}
-                        </td>
-                        <td className="text-right">{daysText(l.halves)}</td><td className="text-right">{formatRupees(l.earnedPaise)}</td>
-                        <td className="text-right">{formatRupees(l.paidPaise)}</td><td className="text-right">{formatRupees(Math.max(0, l.duePaise))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {msg ? <p className="mt-2 text-sm text-red-400">{msg}</p> : null}
-            <p className="mt-3 text-xs text-muted">Wages and running bills are written from the AQVIK app, so they land in the khata and the books together.</p>
-          </Card>
-        );
-      })() : null}
-    </div>
-  );
-}
-
-/* ---- S75: the milk register (dairy profiles), read from the app's dairy files. Bills are made in the app. ---- */
-function Milk({ members: membersFile, month: thisMonth, monthDoc }: { members: unknown; month: string; monthDoc: (month: string) => unknown }) {
-  const [month, setMonth] = useState(thisMonth);
-  const { members, bills } = parseMembers(membersFile);
-  const rows = monthRows(members, bills, parseEntries(monthDoc(month)));
-  const sold = rows.filter((r) => r.member.direction === "sell");
-  const bought = rows.filter((r) => r.member.direction === "buy");
-  const milk = (list: typeof rows) => quantity({ ml: sum(list, "ml"), grams: sum(list, "grams") });
-  const sum = (list: typeof rows, key: "ml" | "grams" | "amountPaise" | "openPaise") => list.reduce((s, r) => s + r[key], 0);
-  const table = (title: string, list: typeof rows) => (
-    <Card title={title}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th className="text-right">Days</th><th className="text-right">Milk</th><th className="text-right">Amount</th><th className="text-right">Not billed</th><th>Last bill up to</th></tr></thead>
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.member.partyId} className="border-t border-hairline">
-                <td className="py-2">{r.member.name}{r.member.active ? "" : " (stopped)"}{r.split ? <span className="block text-xs text-muted">{`Cow ${r.split.cow} · Buffalo ${r.split.buffalo}`}</span> : null}</td><td className="text-right">{r.days}</td>
-                <td className="text-right">{quantity(r)}</td><td className="text-right">{formatRupees(r.amountPaise)}</td>
-                <td className="text-right">{formatRupees(r.openPaise)}</td><td>{r.lastBillTo || "-"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <label className="grid max-w-xs gap-1 text-xs text-muted">Month<input type="month" value={month} max={thisMonth} onChange={(e) => setMonth(e.target.value || thisMonth)} className={input} /></label>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Milk sold" value={milk(sold)} />
-        <Stat label="Sales this month" value={formatRupees(sum(sold, "amountPaise"))} />
-        <Stat label="Milk bought" value={`${milk(bought)} · ${formatRupees(sum(bought, "amountPaise"))}`} />
-      </div>
-      {rows.length === 0 ? <Card title="Milk"><p className="text-sm text-muted">No milk written for this month. The morning and evening round is kept in the AQVIK app; bills are made there and go to the khata.</p></Card> : null}
-      {sold.length > 0 ? table("Customers", sold) : null}
-      {bought.length > 0 ? table("Farmers", bought) : null}
-    </div>
-  );
-}
-
-/* ---- S95: a commission agent's sale pattis, as written in the app: what each farmer is to get, each buyer is to pay, and the agent's earning. ---- */
-function Pattis({ file, today }: { file: unknown; today: string }) {
-  const pattis = orderPattis(parsePattis(file));
-  const day = pattiTotals(pattis, today);
-  const month = pattiTotals(pattis, today.slice(0, 7));
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Earned this month" value={formatRupees(month.earningPaise)} />
-        <Stat label={`Sold this month (${month.count} patti${month.count === 1 ? "" : "s"})`} value={formatRupees(month.grossPaise)} />
-        <Stat label={`Today (${day.count})`} value={formatRupees(day.grossPaise)} />
-      </div>
-      <Card title={`Sale pattis (${pattis.length})`}>
-        <p className="text-sm text-muted">What a farmer is still owed and what a buyer still owes is on the Customers tab, the same khata the app shows. Write and cancel pattis in the app.</p>
-        {pattis.length === 0 ? (
-          <p className="text-sm text-muted">No patti yet. Write a sale patti in the AQVIK app for each lot sold; it shows here.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">Patti</th><th>Farmer → buyer</th><th className="text-right">Lot</th><th className="text-right">Farmer gets</th><th className="text-right">Buyer pays</th><th className="text-right">Earning</th></tr></thead>
-              <tbody>
-                {pattis.slice(0, 200).map((p) => (
-                  <tr key={p.id} className={`border-t border-hairline align-top ${p.status === "cancelled" ? "text-muted line-through" : ""}`}>
-                    <td className="py-2">{p.number}<br /><span className="text-xs text-muted">{p.date.slice(8, 10)}/{p.date.slice(5, 7)}{p.status === "cancelled" ? " · cancelled" : ""}</span></td>
-                    <td>{p.farmerName} → {p.buyerName}<br /><span className="text-xs text-muted">{p.items}</span></td>
-                    <td className="text-right">{formatRupees(p.grossPaise)}</td><td className="text-right">{formatRupees(p.farmerNetPaise)}</td>
-                    <td className="text-right">{formatRupees(p.buyerTotalPaise)}</td><td className="text-right">{formatRupees(p.buyerTotalPaise - p.farmerNetPaise)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-/* ---- S89: bookings with what each has received, from the entries tagged with it. Bookings and payments are written in the app. ---- */
-function Bookings({ file, entries }: { file: unknown; entries: Entry[] }) {
-  const { bookings } = parseBookings(file);
-  const rows = orderBookings(bookings).map((b) => ({ b, m: bookingMoney(b, entries) }));
-  const live = rows.filter((r) => r.b.status !== "cancelled");
-  const due = live.reduce((s, r) => s + r.m.balancePaise, 0);
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Still to come" value={formatRupees(due)} />
-        <Stat label="Open bookings" value={String(rows.filter((r) => r.b.status === "booked" || r.b.status === "running").length)} />
-        <Stat label="Received on all bookings" value={formatRupees(live.reduce((s, r) => s + Math.max(0, r.m.receivedPaise), 0))} />
-      </div>
-      <Card title={`Bookings (${bookings.length})`}>
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted">No booking yet. Write bookings in the AQVIK app with the date, the amount and the advance; the balance shows here.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">Booking</th><th>Dates</th><th>Status</th><th className="text-right">Total</th><th className="text-right">Received</th><th className="text-right">Balance</th></tr></thead>
-              <tbody>
-                {rows.map(({ b, m }) => (
-                  <tr key={b.id} className="border-t border-hairline align-top">
-                    <td className="py-2">{b.name}<br /><span className="text-xs text-muted">{b.number} · {b.title}</span></td>
-                    <td>{bookingDates(b)}</td><td>{bookingStatus(b)}</td>
-                    <td className="text-right">{formatRupees(m.totalPaise)}</td><td className="text-right">{formatRupees(m.receivedPaise)}</td>
-                    <td className={`text-right ${m.balancePaise > 0 ? "text-amber-400" : "text-muted"}`}>{m.balancePaise > 0 ? formatRupees(m.balancePaise) : "paid"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
 /* ---- S88: where the business stands, by the app's rule. The owner's own lists (vehicle, machine, loans) are added in the app. ---- */
 function Standing({ p }: { p: Position }) {
   const side = (title: string, rows: Position["have"], total: number) => (
@@ -1172,119 +1064,6 @@ function Standing({ p }: { p: Position }) {
       </div>
       <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">{side("I have", p.have, p.havePaise)}{side("I owe", p.owe, p.owePaise)}</div>
       <p className="text-xs text-muted">Made from what is written in AQVIK: accounts, udhaar, supplier dues and stock, plus the vehicle, machine or loans you add in the app. It is not an audited balance sheet.</p>
-    </div>
-  );
-}
-
-/* ---- S86: a farmer's crops, with each crop's money from its tagged entries. Costs and sales are written in the app. ---- */
-function Crops({ file, entries }: { file: unknown; entries: Entry[] }) {
-  const crops = parseCrops(file);
-  const rows = crops.map((crop) => ({ crop, m: cropMoney(crop.id, entries) }));
-  const total = rows.reduce((s, r) => ({ sold: s.sold + r.m.soldPaise, cost: s.cost + r.m.costPaise, profit: s.profit + r.m.profitPaise }), { sold: 0, cost: 0, profit: 0 });
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Sold (all crops)" value={formatRupees(total.sold)} />
-        <Stat label="Cost (all crops)" value={formatRupees(total.cost)} />
-        <Stat label={total.profit < 0 ? "Loss so far" : "Profit"} value={formatRupees(Math.abs(total.profit))} />
-      </div>
-      <Card title={`Crops (${crops.length})`}>
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted">No crop yet. Add crops in the AQVIK app and write each cost and mandi sale on them; every crop&apos;s profit shows here.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">Crop</th><th className="text-right">Sold</th><th className="text-right">Cost</th><th className="text-right">Profit</th><th className="text-right">Per unit of land</th></tr></thead>
-              <tbody>
-                {rows.map(({ crop, m }) => {
-                  const each = perArea(m.profitPaise, crop.area);
-                  return (
-                    <tr key={crop.id} className="border-t border-hairline align-top">
-                      <td className="py-2">{crop.name}<br /><span className="text-xs text-muted">{cropLine(crop)}</span></td>
-                      <td className="text-right">{formatRupees(m.soldPaise)}{m.toComePaise > 0 ? <><br /><span className="text-xs text-amber-400">{formatRupees(m.toComePaise)} to come</span></> : null}</td>
-                      <td className="text-right">{formatRupees(m.costPaise)}{m.onUdhaarPaise > 0 ? <><br /><span className="text-xs text-amber-400">{formatRupees(m.onUdhaarPaise)} on udhaar</span></> : null}</td>
-                      <td className={`text-right ${m.soldPaise === 0 ? "text-muted" : m.profitPaise < 0 ? "text-red-400" : "text-emerald-400"}`}>{m.soldPaise === 0 ? "not sold yet" : `${m.profitPaise < 0 ? "-" : ""}${formatRupees(Math.abs(m.profitPaise))}`}</td>
-                      <td className="text-right">{m.soldPaise > 0 && each !== null ? `${each < 0 ? "-" : ""}${formatRupees(Math.abs(each))} / ${crop.areaUnit}` : "-"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-/* ---- S85: monthly fees and rent, read from the app's fees file. Charging the month and "money received" are done in the app. ---- */
-function Fees({ packId, file, month, pending }: { packId: string; file: unknown; month: string; pending: Record<string, number> }) {
-  const words = FEE_WORDS[kindOfPack(packId)];
-  const { members, charges } = parseFees(file);
-  const rows = feeRows(members, charges, pending, month);
-  const s = feesSummary(members, charges, rows, month);
-  const stateText = (state: string, paise: number) =>
-    state === "due" ? <span className="text-amber-400">{formatRupees(paise)} to come</span> : state === "clear" ? "Paid up" : state === "stopped" ? "Stopped" : "This month not charged yet";
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Still to come" value={`${formatRupees(s.duePaise)} · ${s.dueCount} ${s.dueCount === 1 ? "person" : "people"}`} />
-        <Stat label={`A full month (${s.members} active)`} value={formatRupees(s.monthlyPaise)} />
-        <Stat label="Charged this month" value={s.toChargeCount > 0 ? `${formatRupees(s.chargedPaise)} · ${s.toChargeCount} not yet` : formatRupees(s.chargedPaise)} />
-      </div>
-      <Card title={`${words.people} (${members.length})`}>
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted">No one is added yet. Add people and what they pay each month in the AQVIK app; the month is charged there with one button and shows here.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">Name</th><th>{words.label}</th><th className="text-right">{words.fee} / month</th><th className="text-right">Status</th></tr></thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.member.partyId} className="border-t border-hairline">
-                    <td className="py-2">{r.member.name}</td><td>{r.member.label || "-"}</td>
-                    <td className="text-right">{formatRupees(r.member.feePaise)}</td><td className="text-right">{stateText(r.state, r.pendingPaise)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-      <p className="text-sm text-muted">What a person owes here is their udhaar balance, the same figure as the Customers tab. Charge the month and mark money received in the app.</p>
-    </div>
-  );
-}
-
-function Purchases({ file }: { file: unknown }) {
-  const rows = readPurchases(file);
-  const month = localToday().slice(0, 7);
-  const m = purchaseMonth(rows, month);
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Bought this month" value={formatRupees(m.totalPaise)} />
-        <Stat label="GST you can claim" value={formatRupees(m.claimableGstPaise)} />
-        <Stat label="Still owed to suppliers" value={formatRupees(m.udhaarPaise)} />
-      </div>
-      <Card title={`Purchases (${rows.length})`}>
-        {rows.length === 0 ? <p className="text-sm text-muted">No purchases yet. Enter them in the AQVIK app: it also adds the items to your stock.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted"><tr><th className="py-2">No.</th><th>Date</th><th>Supplier</th><th>Their bill</th><th className="text-right">GST</th><th className="text-right">Total</th></tr></thead>
-              <tbody>
-                {rows.slice(0, 300).map((r) => (
-                  <tr key={r.id} className="border-t border-hairline">
-                    <td className="py-2">{r.number}</td><td>{r.date}</td><td>{r.supplierName}{r.mode === "udhaar" ? " (udhaar)" : ""}</td><td>{r.billNumber}</td>
-                    <td className="text-right">{formatRupees(r.gstPaise)}</td><td className="text-right">{formatRupees(r.totalPaise)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="mt-2 text-xs text-muted">GST can be claimed only on bills from suppliers with a GSTIN. To add a purchase, use the app, so the stock moves too.</p>
-      </Card>
     </div>
   );
 }
@@ -1634,7 +1413,7 @@ function Attendance({ folder, file, rev, staff, onDone }: {
                   const pay = monthPay(s.salary ?? "", marks[s.id], month, today);
                   return (
                     <tr key={s.id} className="border-t border-hairline">
-                      <td className="py-2">{s.name}</td>
+                      <td className="py-2"><Open kind="person" id={s.id}>{s.name}</Open></td>
                       <td className="whitespace-nowrap">
                         {(["P", "H", "A"] as Mark[]).map((m) => (
                           <button key={m} disabled={busy} onClick={() => void mark(s.id, m)} title={MARK[m]}

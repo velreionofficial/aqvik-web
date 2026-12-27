@@ -6,10 +6,14 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Accounts", "Trips", "Bills", "Vehicles", "Purchases", "Stock", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
+/** S111: accounts have a page in every profile, and wherever purchases are kept there is stock to see. */
 export function tabsFor(packId: PackId): Tab[] {
+  return ownTabs(packId).flatMap((t): Tab[] => (t === "Report" ? ["Accounts", "Report"] : t === "Purchases" ? ["Purchases", "Stock"] : [t]));
+}
+function ownTabs(packId: PackId): Tab[] {
   if (packId === "salaried" || packId === "student" || packId === "homemaker" || packId === "pensioner") return ["Overview", "Entries", "Customers", "Report", "Calculators"];
   if (packId === "freelance") return ["Overview", "Client work", "Entries", "Customers", "Report", "Calculators", "Business"];
   // S61: service and workshop businesses work in job cards; shops and workshops see their purchases; every business marks staff attendance.
@@ -47,7 +51,7 @@ export function tabsFor(packId: PackId): Tab[] {
  */
 export function withGodowns(tabs: readonly Tab[], hasGodowns: boolean): Tab[] {
   if (!hasGodowns || tabs.includes("Godowns") || !tabs.includes("Business")) return [...tabs];
-  const after = tabs.indexOf("Purchases");
+  const after = Math.max(tabs.indexOf("Purchases"), tabs.indexOf("Stock"));
   const at = after >= 0 ? after + 1 : tabs.includes("Attendance") ? tabs.indexOf("Attendance") : tabs.indexOf("Report");
   return at < 0 ? [...tabs, "Godowns"] : [...tabs.slice(0, at), "Godowns", ...tabs.slice(at)];
 }

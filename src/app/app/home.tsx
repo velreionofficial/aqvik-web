@@ -1,10 +1,12 @@
 "use client";
 
 /** The signed-in website's first page, Entries and People (S109). The figures come from lib/app/overview. */
-import { useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, Info, MessageCircle, Search, TriangleAlert, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Info, MessageCircle, Plus, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { categoryLabel, categoryName } from "@/lib/app/categories";
+import { tagValue } from "@/lib/app/books";
+import { canEdit } from "@/lib/app/writes";
 import { bars, changePercent, dayFlow, duesOf, needsOf, spending, whatsappUrl, type Bar, type Need, type OEntry, type OParty } from "@/lib/app/overview";
 import { formatRupees, isBusiness, profileName, type Profile } from "@/lib/app/profiles";
 import { dayOf, lastMonths, monthTrend } from "@/lib/app/report";
@@ -92,28 +94,80 @@ function FlowChart({ data, lang, label }: { data: Bar[]; lang: Lang; label: (b: 
 
 /* ---- one entry as a row ---- */
 const comesIn = (type: string) => type === "income" || type === "lend_repayment" || type === "borrow";
-function EntryRow({ e, lang, names, extra }: { e: OEntry; lang: Lang; names: ReadonlyMap<string, string>; extra?: ReactNode }) {
-  const inside = comesIn(e.type); 
+/** What a row needs to name its account, truck and trip, and to open them. Given once, by the dashboard. */
+export type DetailKind = "person" | "vehicle" | "trip" | "account" | "crop" | "booking" | "site" | "job";
+export interface Look { account: (id: string) => string; vehicle: (id: string) => string; trip: (id: string) => string; person: (id: string) => string; open: (kind: DetailKind, id: string) => void; remove: (e: OEntry) => Promise<boolean>;
+  /** What can be done to one entry besides deleting it. */
+  edit: (e: OEntry) => ReactNode; photos: Record<string, Array<{ file: string }>>; onPhoto: (file: string) => void }
+export const LookContext = createContext<Look | null>(null);
+
+/** A name that opens its own page. */
+export function Open({ kind, id, children }: { kind: DetailKind; id: string; children: ReactNode }) {
+  const look = useContext(LookContext);
+  if (!look || !id || (kind === "person" && !look.person(id))) return <>{children}</>;
+  return <button type="button" onClick={() => look.open(kind, id)} className="min-h-9 text-left text-primary underline-offset-4 hover:underline">{children}</button>;
+}
+
+/** One entry; pressed, it opens to everything written on it. */
+export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { counterAccountId?: string | null }; lang: Lang; names?: ReadonlyMap<string, string>; right?: ReactNode; /** On this person's own page: their name is not repeated on every line. */ owner?: string }) {
+  const look = useContext(LookContext);
+  const [open, setOpen] = useState(false); const [ask, setAsk] = useState(false); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
+  const w = (k: WordKey) => word(lang, k);
+  const inside = comesIn(e.type);
   // Goods given on credit moved no money: no plus or minus.
   const neutral = e.type === "transfer" || ((e.type === "lend" || e.type === "borrow") && !e.accountId);
   const category = categoryName(e.categoryId);
-  const title = (e.borrowLendId && names.get(e.borrowLendId)) || e.note || (category ? categoryLabel(category, lang === "hi") : typeWord(lang, e.type));
-  const under = [typeWord(lang, e.type), category && title !== categoryLabel(category, lang === "hi") ? categoryLabel(category, lang === "hi") : "", e.note && title !== e.note ? e.note : ""].filter((x) => x && x !== title).join(" · ");
+  const forWhat = category ? categoryLabel(category, lang === "hi") : "";
+  const who = e.borrowLendId || tagValue(e.tags, "cust:") || "";
+  const whoName = (who && (names?.get(who) ?? look?.person(who))) || "";
+  const title = (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || e.note || forWhat || typeWord(lang, e.type);
+  const under = [typeWord(lang, e.type), title !== forWhat ? forWhat : "", e.note && title !== e.note ? e.note : ""].filter((x) => x && x !== title).join(" · ");
+  const vehicle = tagValue(e.tags, "veh:"); const trip = tagValue(e.tags, "trip:");
+  const photos = look?.photos[e.id] ?? [];
   const Icon = inside ? ArrowDownLeft : ArrowUpRight;
+  const when = new Date(e.occurredAt);
+  const facts: Array<[WordKey, ReactNode]> = [
+    ["type", typeWord(lang, e.type)], ["date", `${dayWord(lang, dayOf(e.occurredAt))}, ${when.toLocaleTimeString(lang === "hi" ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit" })}`],
+    ["forWhat", forWhat], ["person", whoName ? <Open kind="person" id={who}>{whoName}</Open> : ""],
+    ["account", e.accountId && look?.account(e.accountId) ? <><Open kind="account" id={e.accountId}>{look.account(e.accountId)}</Open>{e.counterAccountId ? <> → {look.account(e.counterAccountId)}</> : null}</> : ""],
+    ["vehicle", vehicle && look?.vehicle(vehicle) ? <Open kind="vehicle" id={vehicle}>{look.vehicle(vehicle)}</Open> : ""], ["trip", trip && look?.trip(trip) ? <Open kind="trip" id={trip}>{look.trip(trip)}</Open> : ""], ["note", e.note ?? ""],
+  ];
+  async function remove() {
+    if (!look) return;
+    setBusy(true); setFailed(false);
+    try { if (!(await look.remove(e))) setFailed(true); } catch { setFailed(true); } finally { setBusy(false); setAsk(false); }
+  }
+  const small = "min-h-10 rounded-lg border border-hairline-strong px-3 text-xs hover:bg-white/5 disabled:opacity-60";
   return (
-    <li className="flex items-center gap-3 border-t border-hairline py-2.5 first:border-0">
-      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"><Icon className={`size-4 ${neutral ? "text-muted" : inside ? "text-emerald-400" : "text-orange-400"}`} /></span>
-      <div className="min-w-0 flex-1"><p className="truncate text-sm">{title}</p><p className="truncate text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</p></div>
-      {extra}
-      <span className="shrink-0 text-sm font-medium tabular-nums">{neutral ? "" : inside ? "+" : "−"}{formatRupees(e.amount)}</span>
+    <li className="border-t border-hairline first:border-0">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-white/[0.02]">
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"><Icon className={`size-4 ${neutral ? "text-muted" : inside ? "text-emerald-400" : "text-orange-400"}`} /></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{title}</span><span className="block truncate text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</span></span>
+        <span className="shrink-0 text-right text-sm font-medium tabular-nums">{neutral ? "" : inside ? "+" : "−"}{formatRupees(e.amount)}{right}</span>
+        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-dim transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div className="mb-3 rounded-xl bg-white/[0.03] p-3 text-sm sm:ml-12">
+          <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex min-h-8 min-w-0 items-center gap-3"><dt className="w-24 shrink-0 text-muted">{w(k).replace(/ \(.*/, "").replace("?", "")}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd></div>)}</dl>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {photos.map((x, i) => <button key={x.file} type="button" className={small} onClick={() => look?.onPhoto(x.file)}>{w("photo")} {i + 1}</button>)}
+            {!look ? null : !canEdit(e) ? <p className="text-xs text-muted">{w("linked")}</p>
+              : ask ? <><p className="w-full text-xs">{w("delSure")}</p><button type="button" disabled={busy} onClick={() => void remove()} className={`${small} !border-red-400/50 text-red-300`}>{w("delYes")}</button><button type="button" disabled={busy} onClick={() => setAsk(false)} className={small}>{w("no")}</button></>
+                : <>{look.edit(e)}<button type="button" onClick={() => setAsk(true)} className={`${small} text-muted`}>{w("del")}</button></>}
+            {failed ? <p role="alert" className="text-xs text-red-400">{w("failed")}</p> : null}
+          </div>
+        </div>
+      ) : null}
     </li>
   );
 }
 
 export interface HomeProps {
   lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; accounts: ReadonlyArray<{ id: string; name: string; currentBalance: number }>;
-  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; onEntry: (s: EntryStart) => void;
+  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void;
 }
+/** The pages where something can be made on the website, as buttons on Home. */
+const MAKE: ReadonlyArray<[Tab, WordKey]> = [["Trips", "newTrip"], ["Bills", "makeBill"], ["Job cards", "newJob"], ["Client work", "newWork"], ["Sites", "markHazri"], ["Attendance", "markHazri"]];
 
 const TONE: Record<Need["tone"], [LucideIcon, string]> = { bad: [CircleAlert, "text-red-400"], warn: [TriangleAlert, "text-warning"], good: [CircleCheck, "text-emerald-400"], plain: [Info, "text-muted"] };
 
@@ -135,6 +189,7 @@ export function HomePage(p: HomeProps) {
   const spent = spending(p.entries, month); const spentAll = spent.reduce((s, x) => s + x.paise, 0);
   const names = new Map(p.parties.map((x) => [x.id, x.name]));
   const data = bars(p.entries, p.today, span, (m) => monthWord(lang, m));
+  const makes = MAKE.filter(([t]) => p.tabs.includes(t) && !(t === "Attendance" && p.tabs.includes("Sites")));
   const signed = (v: number) => `${v < 0 ? "−" : ""}${whole(Math.abs(v))}`;
   const tile = "min-w-0 rounded-2xl border border-hairline bg-surface p-4 text-left";
 
@@ -156,11 +211,13 @@ export function HomePage(p: HomeProps) {
         {tiles.map(([label, value, under, tab]) => (
           <button key={label} type="button" onClick={() => p.onTab(tab)} className={`${tile} hover:border-hairline-strong`}>
             <span className="block text-sm text-muted">{label}</span>
-            <span className="mt-1.5 block truncate text-xl font-semibold tabular-nums sm:text-2xl">{value}</span>
+            <span className="mt-1.5 block [overflow-wrap:anywhere] text-base font-semibold tracking-tight min-[380px]:text-lg tabular-nums sm:text-2xl">{value}</span>
             <span className="mt-1 block text-xs text-muted">{under}</span>
           </button>
         ))}
       </div>
+
+      {makes.length > 0 ? <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">{makes.map(([t, k]) => <button key={t} type="button" onClick={() => p.onTab(t)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface px-4 text-sm hover:bg-surface-raised"><Plus aria-hidden="true" className="size-4 text-primary" />{w(k)}</button>)}</div> : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-5">
         <div className="grid min-w-0 gap-4 lg:gap-5">
@@ -191,7 +248,7 @@ export function HomePage(p: HomeProps) {
           <Panel title={w("newEntry")} className="hidden lg:block"><EntryForm source={p.source} /></Panel>
 
           <Panel title={w("whoOwes")} action={<button type="button" className={link} onClick={() => p.onTab("Customers")}>{w("seeAll")}</button>}>
-            {get.people.length === 0 ? <Empty>{w("noDues")}</Empty> : <ul>{get.people.slice(0, 5).map((x) => <DueRow key={x.id} x={x} narrow due={x.duePaise} lang={lang} business={p.businessName} onReceived={() => p.onEntry({ kind: "back", partyId: x.id })} />)}</ul>}
+            {get.people.length === 0 ? <Empty>{w("noDues")}</Empty> : <ul>{get.people.slice(0, 5).map((x) => <DueRow key={x.id} x={x} narrow due={x.duePaise} lang={lang} business={p.businessName} onOpen={() => p.onPerson(x.id)} onReceived={() => p.onEntry({ kind: "back", partyId: x.id })} />)}</ul>}
           </Panel>
 
           <Panel title={w("spent")}>
@@ -204,7 +261,7 @@ export function HomePage(p: HomeProps) {
           </Panel>
 
           <Panel title={w("accounts")}>
-            {p.accounts.length === 0 ? <Empty>{w("noAccounts")}</Empty> : <ul>{p.accounts.map((a) => <li key={a.id} className="flex justify-between gap-3 border-t border-hairline py-2.5 text-sm first:border-0"><span className="min-w-0 truncate">{a.name}</span><span className="shrink-0 tabular-nums">{signedFull(Number(a.currentBalance) || 0)}</span></li>)}</ul>}
+            {p.accounts.length === 0 ? <Empty>{w("noAccounts")}</Empty> : <ul>{p.accounts.map((a) => <li key={a.id} className="border-t border-hairline first:border-0"><button type="button" onClick={() => p.onAccount(a.id)} className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm hover:underline"><span className="min-w-0 flex-1 truncate">{a.name}</span><span className="shrink-0 tabular-nums">{signedFull(Number(a.currentBalance) || 0)}</span><ChevronRight aria-hidden="true" className="size-4 text-muted-dim" /></button></li>)}</ul>}
           </Panel>
         </div>
       </div>
@@ -213,12 +270,13 @@ export function HomePage(p: HomeProps) {
 }
 const signedFull = (v: number) => `${v < 0 ? "−" : ""}${formatRupees(Math.abs(v))}`;
 
-function DueRow({ x, due, lang, business, onReceived, narrow = false }: { x: OParty; due: number; lang: Lang; business: string; onReceived: () => void; narrow?: boolean }) {
+function DueRow({ x, due, lang, business, onReceived, onOpen, narrow = false }: { x: OParty; due: number; lang: Lang; business: string; onReceived: () => void; onOpen: () => void; narrow?: boolean }) {
   const small = "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-hairline-strong px-2.5 text-xs hover:bg-white/5";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline py-2.5 first:border-0">
-      <div className="min-w-0 flex-1"><p className="truncate text-sm">{x.name}</p>{x.phone ? <p className="text-xs text-muted">{x.phone}</p> : null}</div>
-      <span className="shrink-0 text-sm font-medium tabular-nums">{formatRupees(due)}</span>
+      <button type="button" onClick={onOpen} className="group flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:underline">{x.name}</span>{x.phone ? <span className="block text-xs text-muted">{x.phone}</span> : null}</span>
+        <span className="shrink-0 text-sm font-medium tabular-nums">{formatRupees(due)}</span><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-dim" /></button>
       <div className={`flex w-full gap-2 ${narrow ? "" : "sm:w-auto"}`}>
         <button type="button" onClick={onReceived} className={small}>{word(lang, "received")}</button>
         <a href={whatsappUrl(x.phone, remindText(lang, x.name, formatRupees(due), business))} target="_blank" rel="noopener noreferrer" className={small}><MessageCircle aria-hidden="true" className="size-3.5 text-emerald-400" />{word(lang, "remind")}</a>
@@ -232,7 +290,7 @@ function SearchBox({ lang, value, onChange }: { lang: Lang; value: string; onCha
   return <label className="relative min-w-0 flex-1 basis-56"><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-dim" /><input value={value} onChange={(e) => onChange(e.target.value)} aria-label={word(lang, "search")} placeholder={word(lang, "search")} className={`${field} !pl-9`} /></label>;
 }
 
-export function EntriesPage({ lang, title, entries, parties, photos, onPhoto, partial, onNew }: { lang: Lang; title: string; entries: OEntry[]; parties: OParty[]; photos: Record<string, Array<{ file: string }>>; onPhoto: (file: string) => void; partial: boolean; onNew: () => void }) {
+export function EntriesPage({ lang, title, entries, parties, partial, onNew }: { lang: Lang; title: string; entries: OEntry[]; parties: OParty[]; partial: boolean; onNew: () => void }) {
   const [q, setQ] = useState(""); const [type, setType] = useState("all"); const [show, setShow] = useState(60);
   const w = (k: WordKey) => word(lang, k);
   const names = new Map(parties.map((x) => [x.id, x.name]));
@@ -245,7 +303,7 @@ export function EntriesPage({ lang, title, entries, parties, photos, onPhoto, pa
       <div className="flex flex-wrap gap-2"><SearchBox lang={lang} value={q} onChange={setQ} />
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">{([["all", w("all")], ["income", w("in")], ["expense", w("out")], ["udhaar", lang === "hi" ? "उधार" : "Udhaar"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={type === k} onClick={() => setType(k)} className={chip(type === k)}>{label}</button>)}</div></div>
       <Panel>
-        {list.length === 0 ? <Empty>{entries.length === 0 ? w("noEntries") : w("noMatch")}</Empty> : <ul>{list.slice(0, show).map((e) => <EntryRow key={e.id} e={e} lang={lang} names={names} extra={(photos[e.id] ?? []).map((x, i) => <button key={x.file} type="button" className={`${link} shrink-0`} onClick={() => onPhoto(x.file)}>{w("photo")} {i + 1}</button>)} />)}</ul>}
+        {list.length === 0 ? <Empty>{entries.length === 0 ? w("noEntries") : w("noMatch")}</Empty> : <ul>{list.slice(0, show).map((e) => <EntryRow key={e.id} e={e} lang={lang} names={names} />)}</ul>}
         {list.length > show ? <button type="button" onClick={() => setShow(show + 100)} className="mt-3 min-h-11 w-full rounded-xl border border-hairline-strong text-sm hover:bg-white/5">{w("more")} ({list.length - show})</button> : null}
       </Panel>
       {partial ? <p className="text-xs text-muted">{w("partial")}</p> : null}
@@ -256,7 +314,7 @@ export function Heading({ title, action }: { title: string; action?: ReactNode }
   return <div className="flex min-h-11 items-center justify-between gap-3"><h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>{action}</div>;
 }
 
-export function PeoplePage({ lang, title, profile, parties, businessName, onEntry, addPerson, onDone }: { lang: Lang; title: string; profile: Profile; parties: OParty[]; businessName: string; onEntry: (s: EntryStart) => void; addPerson: EntrySource["addPerson"]; onDone: () => void }) {
+export function PeoplePage({ lang, title, profile, parties, businessName, onEntry, onPerson, addPerson, onDone }: { lang: Lang; title: string; profile: Profile; parties: OParty[]; businessName: string; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; addPerson: EntrySource["addPerson"]; onDone: () => void }) {
   const [q, setQ] = useState(""); const [side, setSide] = useState<"all" | "toGet" | "toGive">("all");
   const [name, setName] = useState(""); const [phone, setPhone] = useState(""); const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const w = (k: WordKey) => word(lang, k);
@@ -274,16 +332,16 @@ export function PeoplePage({ lang, title, profile, parties, businessName, onEntr
     <div className="grid gap-4">
       <Heading title={title} />
       <div className="grid grid-cols-2 gap-3 lg:max-w-2xl">
-        {([["toGet", get], ["toGive", give]] as const).map(([k, d]) => <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(side === k ? "all" : k)} className={`min-w-0 rounded-2xl border bg-surface p-4 text-left ${side === k ? "border-primary" : "border-hairline hover:border-hairline-strong"}`}><span className="block text-sm text-muted">{w(k)}</span><span className="mt-1 block truncate text-xl font-semibold tabular-nums sm:text-2xl">{whole(d.totalPaise)}</span><span className="mt-1 block text-xs text-muted">{people(lang, d.people.length)}</span></button>)}
+        {([["toGet", get], ["toGive", give]] as const).map(([k, d]) => <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(side === k ? "all" : k)} className={`min-w-0 rounded-2xl border bg-surface p-4 text-left ${side === k ? "border-primary" : "border-hairline hover:border-hairline-strong"}`}><span className="block text-sm text-muted">{w(k)}</span><span className="mt-1 block [overflow-wrap:anywhere] text-base font-semibold tracking-tight min-[380px]:text-lg tabular-nums sm:text-2xl">{whole(d.totalPaise)}</span><span className="mt-1 block text-xs text-muted">{people(lang, d.people.length)}</span></button>)}
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-5">
         <div className="grid min-w-0 gap-3">
           <SearchBox lang={lang} value={q} onChange={setQ} />
           <Panel>
             {list.length === 0 ? <Empty>{w("noMatch")}</Empty> : <ul>{list.slice(0, 300).map((x) => { const n = x.netPaise ?? 0; return n > 0
-              ? <DueRow key={x.id} x={x} due={n} lang={lang} business={businessName} onReceived={() => onEntry({ kind: "back", partyId: x.id })} />
-              : <li key={x.id} className="flex items-center gap-3 border-t border-hairline py-2.5 first:border-0"><div className="min-w-0 flex-1"><p className="truncate text-sm">{x.name}</p><p className="text-xs text-muted">{[x.phone, x.partyType === "supplier" ? w("supplier") : ""].filter(Boolean).join(" · ")}</p></div>
-                <span className="text-right text-sm tabular-nums">{n < 0 ? <><span className="block text-xs text-muted">{w("toGive")}</span>{formatRupees(-n)}</> : <span className="text-muted">{w("settled")}</span>}</span></li>; })}</ul>}
+              ? <DueRow key={x.id} x={x} due={n} lang={lang} business={businessName} onOpen={() => onPerson(x.id)} onReceived={() => onEntry({ kind: "back", partyId: x.id })} />
+              : <li key={x.id} className="border-t border-hairline first:border-0"><button type="button" onClick={() => onPerson(x.id)} className="group flex min-h-14 w-full items-center gap-3 py-2.5 text-left"><span className="min-w-0 flex-1"><span className="block truncate text-sm group-hover:underline">{x.name}</span><span className="block text-xs text-muted">{[x.phone, x.partyType === "supplier" ? w("supplier") : ""].filter(Boolean).join(" · ")}</span></span>
+                <span className="text-right text-sm tabular-nums">{n < 0 ? <><span className="block text-xs text-muted">{w("toGive")}</span>{formatRupees(-n)}</> : <span className="text-muted">{w("settled")}</span>}</span><ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-dim" /></button></li>; })}</ul>}
           </Panel>
         </div>
         <Panel title={w("add")}>

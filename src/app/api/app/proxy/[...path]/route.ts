@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
-async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT") {
+async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT" | "PATCH") {
   const { path } = await ctx.params;
   const joined = (path ?? []).map((p) => decodeURIComponent(p)).join("/");
   if (!isAllowed(method, joined)) return NextResponse.json({ message: "Not available on the web." }, { status: 404 });
@@ -27,3 +27,4 @@ async function handle(request: Request, ctx: Ctx, method: "GET" | "POST" | "PUT"
 export const GET = (request: Request, ctx: Ctx) => handle(request, ctx, "GET");
 export const POST = (request: Request, ctx: Ctx) => handle(request, ctx, "POST");
 export const PUT = (request: Request, ctx: Ctx) => handle(request, ctx, "PUT");
+export const PATCH = (request: Request, ctx: Ctx) => handle(request, ctx, "PATCH");

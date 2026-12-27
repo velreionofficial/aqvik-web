@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { ALL_TABS, calculatorsFor, tabsFor, withGodowns } from "./tabs.ts";
 
 test("S51: each kind of profile gets its own tabs", () => {
-  assert.deepEqual(tabsFor("student"), ["Overview", "Entries", "Customers", "Report", "Calculators"]);
+  assert.deepEqual(tabsFor("student"), ["Overview", "Entries", "Customers", "Accounts", "Report", "Calculators"]);
   assert.equal(tabsFor("freelance")[1], "Client work");
   assert.equal(tabsFor("freelance").includes("Trips"), false);
   assert.equal(tabsFor("transport").includes("Trips"), true);
@@ -39,7 +39,7 @@ test("S51: each kind of profile gets its own tabs", () => {
   assert.equal(calculatorsFor("pensioner")[0]?.slug, "income-tax-calculator");
   assert.equal(calculatorsFor("homemaker").some((c) => c.slug === "gst-invoice-generator"), false);
   assert.equal(tabsFor("farmer").includes("Bills"), false);
-  assert.deepEqual(tabsFor("thela"), ["Overview", "Entries", "Customers", "Report", "Calculators", "Business"]);
+  assert.deepEqual(tabsFor("thela"), ["Overview", "Entries", "Customers", "Accounts", "Report", "Calculators", "Business"]);
   for (const p of ["salaried", "student", "freelance", "transport", "kirana", "general", "service", "maker"] as const) {
     assert.ok(calculatorsFor(p).length >= 5);
     assert.ok(calculatorsFor(p).every((c) => /^[a-z0-9-]+$/.test(c.slug)));
@@ -49,7 +49,7 @@ test("S51: each kind of profile gets its own tabs", () => {
 test("S96: a business with a godown gets a Godowns tab beside its stock; nobody else does", () => {
   assert.deepEqual(withGodowns(tabsFor("kirana"), false), tabsFor("kirana"));
   const kirana = withGodowns(tabsFor("kirana"), true);
-  assert.equal(kirana[kirana.indexOf("Purchases") + 1], "Godowns");
+  assert.equal(kirana[kirana.indexOf("Stock") + 1], "Godowns");
   assert.equal(kirana.length, tabsFor("kirana").length + 1);
   // No Purchases tab: it goes before Attendance.
   const dairy = withGodowns(tabsFor("dairy"), true);

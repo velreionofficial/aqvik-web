@@ -17,14 +17,15 @@ export interface EntrySource {
   /** Sends one entry; false when it was refused. Throws when there is no connection. */
   send: (event: EntryEvent) => Promise<boolean>;
   /** Adds a person to this profile and gives their id, null when refused. */
-  addPerson: (name: string, phone: string) => Promise<string | null>;
+  addPerson: (name: string, phone: string, kind?: "customer" | "supplier" | "person") => Promise<string | null>;
   onDone: () => void;
 }
-export interface EntryStart { kind: EntryKind; partyId?: string }
+/** `tags` go on the entry (its vehicle or trip) and `about` says whose it is. */
+export interface EntryStart { kind: EntryKind; partyId?: string; tags?: string[]; about?: string; amount?: string; category?: string }
 
 export const field = "h-11 w-full min-w-0 rounded-xl border border-hairline-strong bg-background px-3 text-base text-foreground outline-none placeholder:text-muted-dim focus-visible:border-primary sm:text-sm";
-const KINDS: readonly EntryKind[] = ["income", "expense", "lent", "back"];
-const KIND_WORD: Record<EntryKind, WordKey> = { income: "in", expense: "out", lent: "lent", back: "back" };
+const KINDS: readonly EntryKind[] = ["income", "expense", "lent", "back", "owed", "paid"];
+const KIND_WORD: Record<EntryKind, WordKey> = { income: "in", expense: "out", lent: "lent", back: "back", owed: "owed", paid: "paid" };
 
 export function EntryForm({ source: s, start, autoFocus = false }: { source: EntrySource; start?: EntryStart; autoFocus?: boolean }) {
   const w = (k: WordKey) => word(s.lang, k);
@@ -32,9 +33,9 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const from = s.parties.find((p) => p.id === start?.partyId);
   const [kind, setKind] = useState<EntryKind>(start?.kind ?? "income");
   const [home, setHome] = useState(false);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(start?.amount ?? "");
   const [accountId, setAccountId] = useState("");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState(start?.category ?? "");
   const [who, setWho] = useState(from?.name ?? "");
   const [partyId, setPartyId] = useState(from?.id ?? "");
   const [phone, setPhone] = useState("");
@@ -46,37 +47,41 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const id = useRef("");
   // Whose book it goes into. Udhaar is always the open profile's own.
   const inBusiness = business && !home;
-  const person = kind === "lent" || kind === "back";
+  const person = kind !== "income" && kind !== "expense";
+  // Whom the open kind is about: customers for what is given, suppliers (and anyone already owed) for what is taken.
+  const toUs = kind === "lent" || kind === "back";
+  const dueOf = (p: OParty) => (toUs ? p.netPaise ?? 0 : -(p.netPaise ?? 0));
+  const parties = s.parties.filter((p) => (p.partyType === "supplier") !== toUs || dueOf(p) > 0 || p.id === start?.partyId);
   const wantsAccount = needsAccount(kind, inBusiness);
   // The only account there is needs no choosing.
   const account = accountId || (s.accounts.length === 1 ? s.accounts[0]?.id ?? "" : "");
 
   const typed = who.trim().toLowerCase();
-  const same = s.parties.filter((p) => p.name.trim().toLowerCase() === typed);
-  const chosen = s.parties.find((p) => p.id === partyId) ?? (same.length === 1 ? same[0] : undefined);
-  const pool = kind === "back" ? s.parties.filter((p) => (p.netPaise ?? 0) > 0) : s.parties;
-  const offers = chosen ? [] : pool.filter((p) => typed === "" ? (p.netPaise ?? 0) > 0 : p.name.toLowerCase().includes(typed) || (p.phone ?? "").includes(typed)).slice(0, 5);
-  const isNew = kind === "lent" && !chosen && same.length === 0 && who.trim().length >= 2;
+  const same = parties.filter((p) => p.name.trim().toLowerCase() === typed);
+  const chosen = parties.find((p) => p.id === partyId) ?? (same.length === 1 ? same[0] : undefined);
+  const pool = kind === "back" || kind === "paid" ? parties.filter((p) => dueOf(p) > 0) : parties;
+  const offers = chosen ? [] : pool.filter((p) => typed === "" ? dueOf(p) > 0 : p.name.toLowerCase().includes(typed) || (p.phone ?? "").includes(typed)).slice(0, 5);
+  const isNew = (kind === "lent" || kind === "owed") && !chosen && same.length === 0 && who.trim().length >= 2;
   const names = categoriesFor(home ? "salaried" : s.profile.packId, kind === "income" ? "income" : "expense");
   const change = (work: () => void) => { work(); setMsg(null); };
 
   async function save() {
     const draft = { kind, amountPaise: rupeesToPaise(amount), accountId: account, partyId: chosen?.id ?? (isNew ? "new" : ""), category };
-    const problem = entryProblem(draft, inBusiness, chosen?.netPaise ?? 0);
+    const problem = entryProblem(draft, inBusiness, chosen ? dueOf(chosen) : 0);
     if (problem) {
-      const text = problem === "person" && same.length > 1 ? w("pSame") : problem === "tooMuch" ? `${w("pTooMuch")} ${chosen?.name}: ${formatRupees(Math.max(0, chosen?.netPaise ?? 0))}` : w(({ amount: "pAmount", account: "pAccount", person: "pPerson" } as const)[problem]);
+      const text = problem === "person" && same.length > 1 ? w("pSame") : problem === "tooMuch" ? `${w("pTooMuch")} ${chosen?.name}: ${formatRupees(chosen ? Math.max(0, dueOf(chosen)) : 0)}` : w(({ amount: "pAmount", account: "pAccount", person: "pPerson" } as const)[problem]);
       setMsg({ ok: false, text }); return;
     }
     setBusy(true); setMsg(null);
     try {
       let to = draft.partyId;
       if (to === "new") {
-        const made = await s.addPerson(who.trim(), phone.trim());
+        const made = await s.addPerson(who.trim(), phone.trim(), toUs || !business ? "customer" : "supplier");
         if (!made) { setMsg({ ok: false, text: w("failed") }); return; }
         to = made; setPartyId(made);
       }
       if (!id.current) id.current = crypto.randomUUID();
-      const ok = await s.send(entryEvent({ ...draft, partyId: to }, { id: id.current, business: inBusiness, tags: home ? [] : tagsFor(s.profile) ?? [], note, day: date, today: s.today, now: new Date().toISOString() }));
+      const ok = await s.send(entryEvent({ ...draft, partyId: to }, { id: id.current, business: inBusiness, tags: home ? [] : [...(tagsFor(s.profile) ?? []), ...(start?.tags ?? [])], note, day: date, today: s.today, now: new Date().toISOString() }));
       if (!ok) { setMsg({ ok: false, text: w("failed") }); return; }
       id.current = "";
       setAmount(""); setNote(""); setCategory(""); setWho(""); setPartyId(""); setPhone(""); setHome(false); setDate(s.today);
@@ -89,10 +94,11 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm ${on ? "border-primary bg-primary/10 font-medium text-foreground" : "border-hairline-strong text-muted hover:text-foreground"}`;
   return (
     <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!busy) void save(); }}>
+      {start?.about ? <p className="text-sm text-muted">{start.about}</p> : null}
       <div className="grid grid-cols-2 gap-2">
-        {KINDS.map((k) => (
+        {KINDS.filter((k) => !start?.tags || k === "income" || k === "expense").map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} className={chip(kind === k)}
-            onClick={() => change(() => { setKind(k); setCategory(""); if (k === "lent" || k === "back") setHome(false); })}>{w(KIND_WORD[k])}</button>
+            onClick={() => change(() => { setKind(k); setCategory(""); if (k !== "income" && k !== "expense") setHome(false); setWho(""); setPartyId(""); })}>{w(KIND_WORD[k])}</button>
         ))}
       </div>
       <label className="grid gap-1.5 text-sm text-muted">{w("amount")}
@@ -109,18 +115,18 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
               {offers.map((p) => (
                 <li key={p.id} className="border-b border-hairline last:border-0"><button type="button" onClick={() => change(() => { setWho(p.name); setPartyId(p.id); })} className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-white/5">
                   <span className="min-w-0 truncate">{p.name}{p.phone ? <span className="text-muted-dim"> {p.phone}</span> : null}</span>
-                  {(p.netPaise ?? 0) > 0 ? <span className="shrink-0 tabular-nums text-muted">{formatRupees(p.netPaise ?? 0)}</span> : null}
+                  {dueOf(p) > 0 ? <span className="shrink-0 tabular-nums text-muted">{formatRupees(dueOf(p))}</span> : null}
                 </button></li>
               ))}
             </ul>
           ) : null}
-          {chosen && (chosen.netPaise ?? 0) > 0 ? <p className="text-xs text-muted">{w("toGet")}: {formatRupees(chosen.netPaise ?? 0)}</p> : null}
+          {chosen && dueOf(chosen) > 0 ? <p className="text-xs text-muted">{w(toUs ? "toGet" : "toGive")}: {formatRupees(dueOf(chosen))}</p> : null}
           {isNew ? <><p className="text-xs text-primary">{w("newName")}</p><input value={phone} onChange={(e) => setPhone(e.target.value)} aria-label={w("phone")} placeholder={w("phone")} inputMode="tel" maxLength={15} className={field} /></> : null}
-          {kind === "lent" && inBusiness ? <p className="text-xs text-muted">{w("creditHint")}</p> : null}
+          {(kind === "lent" || kind === "owed") && inBusiness ? <p className="text-xs text-muted">{w(kind === "lent" ? "creditHint" : "oweHint")}</p> : null}
         </div>
       ) : (
         <>
-          {business ? (
+          {business && !start?.tags ? (
             <div className="grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={!home} className={`${chip(!home)} truncate`} onClick={() => change(() => { setHome(false); setCategory(""); })}>{profileName(s.profile)}</button>
               <button type="button" aria-pressed={home} className={chip(home)} onClick={() => change(() => { setHome(true); setCategory(""); })}>{w("personal")}</button>

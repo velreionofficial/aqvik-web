@@ -133,29 +133,30 @@ export function needsOf(packId: string, file: (name: string) => unknown, entries
 
 /* ---- writing an entry ---- */
 
-export type EntryKind = "income" | "expense" | "lent" | "back";
+export type EntryKind = "income" | "expense" | "lent" | "back" | "owed" | "paid";
 export interface EntryDraft { kind: EntryKind; amountPaise: number | null; accountId: string; partyId: string; category: string }
 export type EntryProblem = "amount" | "account" | "person" | "tooMuch";
 /** Udhaar given in a business is goods on credit: no money leaves an account. At home it is money handed over. */
-export const needsAccount = (kind: EntryKind, business: boolean): boolean => !(kind === "lent" && business);
-/** `pendingPaise` is what the person owes now: money back can never be more than that, as in the app. */
+export const needsAccount = (kind: EntryKind, business: boolean): boolean => !((kind === "lent" || kind === "owed") && business);
+/** `pendingPaise` is what is due now, from them or to them: what is paid back can never be more than that, as in the app. */
 export function entryProblem(d: EntryDraft, business: boolean, pendingPaise = 0): EntryProblem | null {
   if (!d.amountPaise || d.amountPaise <= 0) return "amount";
-  if ((d.kind === "lent" || d.kind === "back") && !d.partyId) return "person";
-  if (d.kind === "back" && d.amountPaise > pendingPaise) return "tooMuch";
+  if (d.kind !== "income" && d.kind !== "expense" && !d.partyId) return "person";
+  if ((d.kind === "back" || d.kind === "paid") && d.amountPaise > pendingPaise) return "tooMuch";
   if (needsAccount(d.kind, business) && !d.accountId) return "account";
   return null;
 }
 
-export interface EntryEvent { id: string; type: string; amount: number; accountId?: string; borrowLendId?: string; categoryId?: string; note: string; tags: string[]; occurredAt: string; createdAt: string; source: "manual" }
+export interface EntryEvent { id: string; type: string; amount: number; accountId?: string; borrowLendId?: string; categoryId?: string; note: string; tags: string[]; occurredAt: string; createdAt: string; source: "manual"; createdBy: "user" }
 /** The entry as the phone would send it (POST /sync/push). The same id sent twice is one entry. */
 export function entryEvent(d: EntryDraft, o: { id: string; business: boolean; tags: readonly string[]; note: string; day: string; today: string; now: string }): EntryEvent {
-  const person = d.kind === "lent" || d.kind === "back";
+  const person = d.kind !== "income" && d.kind !== "expense";
+  const type = { income: "income", expense: "expense", lent: "lend", back: "lend_repayment", owed: "borrow", paid: "borrow_repayment" }[d.kind];
   return {
-    id: o.id, type: d.kind === "lent" ? "lend" : d.kind === "back" ? "lend_repayment" : d.kind, amount: d.amountPaise ?? 0,
+    id: o.id, type, amount: d.amountPaise ?? 0,
     ...(needsAccount(d.kind, o.business) ? { accountId: d.accountId } : {}),
     ...(person ? { borrowLendId: d.partyId } : d.category ? { categoryId: d.category } : {}),
-    note: o.note.trim().slice(0, 500), tags: person && o.business ? [...o.tags, `cust:${d.partyId}`] : [...o.tags],
-    occurredAt: o.day === o.today ? o.now : new Date(`${o.day}T12:00:00`).toISOString(), createdAt: o.now, source: "manual" as const,
+    note: o.note.trim().slice(0, 500), tags: (d.kind === "lent" || d.kind === "back") && o.business ? [...o.tags, `cust:${d.partyId}`] : [...o.tags],
+    occurredAt: o.day === o.today ? o.now : new Date(`${o.day}T12:00:00`).toISOString(), createdAt: o.now, source: "manual" as const, createdBy: "user" as const,
   };
 }
