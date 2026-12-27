@@ -5,9 +5,8 @@ import { useState, type ReactNode, useContext } from "react";
 import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, Pencil, Plus, Printer, TriangleAlert } from "lucide-react";
 
 import { accountBook, hireDue, labelMoney, periodDays, profitLoss, vehicleMoney, within, type BookEntry, type Period } from "@/lib/app/books";
-import { tripPayNote } from "@/lib/app/business";
 import { ownLines } from "@/lib/app/pdfText";
-import { categoryId, categoryLabel, categoryName } from "@/lib/app/categories";
+import { categoryLabel, categoryName } from "@/lib/app/categories";
 import { formatRupees, rupeesToPaise } from "@/lib/app/profiles";
 import { emptyVehicle, papersDue, PAPERS, VEHICLE_FIELDS, VEHICLE_TYPES, vehicleProblem, WARN_DAYS, type Vehicle, type VehicleDraft } from "@/lib/app/vehicles";
 import { dayWord, paperWord, vehicleWord, word, type Lang, type WordKey } from "@/lib/app/words";
@@ -15,12 +14,13 @@ import { PapersPanel } from "./papers";
 import { Photos } from "./photos";
 import { ownerOf } from "@/lib/app/photos";
 import { TripDriver, usePocket } from "./driver";
-import type { StaffRow } from "./work";
-import { ofTrip } from "@/lib/app/driverCash";
+import { TripsBoard } from "./tripReport";
+import { FinishForm, GotForm } from "./tripMoney";
+import { Sheet, useSay, useWork, type StaffRow } from "./work";
 import { field, type EntryStart } from "./entry";
 import { EntryRow, Heading, Open, Panel, LookContext } from "./home";
 
-export type TripRow = { id: string; number: string; date: string; vehicleId: string; customerId: string; customerName: string; driverId: string; from: string; to: string; material: string; quantity: string; unit: string; rate: string; freight: string; status: string; rst: string; challan: string; /** A truck taken on hire for this trip. */ hired?: string };
+export type TripRow = { id: string; number: string; date: string; vehicleId: string; customerId: string; customerName: string; driverId: string; khalasiId: string; /** S122: the day it was over. */ endDate: string; from: string; to: string; material: string; quantity: string; unit: string; rate: string; freight: string; status: string; rst: string; challan: string; /** A truck taken on hire for this trip. */ hired?: string };
 export const signed = (v: number) => `${v < 0 ? "−" : ""}${formatRupees(Math.abs(v))}`;
 export const button = "inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-hairline-strong px-4 text-sm hover:bg-white/5 disabled:opacity-60";
 export const primary = "inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-medium text-black hover:bg-primary-soft disabled:opacity-60";
@@ -142,7 +142,6 @@ export function VehiclePage({ crew, lang, vehicle: v, entries, trips, today, onB
   const w = (k: WordKey) => word(lang, k);
   const days = period === "all" ? { from: "0000", to: "9999" } : periodDays(period, today);
   const m = vehicleMoney(within(entries, days.from, days.to), v.id);
-  const mine = trips.filter((t) => t.vehicleId === v.id && t.date >= days.from && t.date <= days.to).sort((a, b) => b.date.localeCompare(a.date));
   // While the truck runs monthly, what is written for it counts on that arrangement too, as in the app.
   const tags = [...new Set([`veh:${v.id}`, ...monthlyTags])];
   return (
@@ -155,7 +154,7 @@ export function VehiclePage({ crew, lang, vehicle: v, entries, trips, today, onB
       {children}
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <div className="grid min-w-0 gap-4 lg:gap-5">
-          <Panel title={`${w("trips")} (${mine.length})`}>{mine.length === 0 ? <p className="py-3 text-sm text-muted">{w("noTrips")}</p> : <TripList lang={lang} trips={mine.slice(0, 50)} />}</Panel>
+          <TripsBoard trips={trips.filter((t) => t.vehicleId === v.id)} vehicles={[v]} vehicleId={v.id} />
           <EntryList key={period} lang={lang} entries={m.rows} first={10} />
         </div>
         <div className="grid min-w-0 gap-4 lg:gap-5">
@@ -181,36 +180,41 @@ function Row({ kind, id, children }: { kind: "trip"; id: string; children: React
   return <div className="[&>button]:flex [&>button]:min-h-14 [&>button]:w-full [&>button]:items-center [&>button]:gap-3 [&>button]:py-2.5 [&>button]:!text-foreground [&>button]:!no-underline"><Open kind={kind} id={id}>{children}<ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-dim" /></Open></div>;
 }
 
-export function TripPage({ lang, trip: t, raw, entries, vehicle, driver, staffMember, onBack, onEntry, onStatus, actions }: { lang: Lang; trip: TripRow; raw: unknown; entries: BookEntry[]; vehicle: string; driver: string; staffMember: StaffRow | null; onBack: () => void; onEntry: (s: EntryStart) => void; onStatus: (status: "open" | "closed") => Promise<boolean>; actions: ReactNode }) {
-  const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false); const [sheet, setSheet] = useState<"give" | "settle" | "costs" | null>(null); const pocket = usePocket(staffMember?.id ?? "-");
-  const w = (k: WordKey) => word(lang, k);
-  const m = labelMoney(entries, `trip:${t.id}`);
-  const earned = m.inPaise + m.creditPaise; const hire = hireDue(raw);
-  // What the customer gave with this trip, though the freight is on their account.
-  const paidNow = entries.filter((e) => e.type === "lend_repayment" && e.borrowLendId === t.customerId && t.customerId !== "" && (ofTrip(e, t.id) || (e.note ?? "").startsWith(tripPayNote(t.number)))).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const left = Math.max(0, (rupeesToPaise(t.freight) ?? 0) - earned);
+export function TripPage({ lang, trip: t, entries, vehicle, driver, khalasi, staffMember, onBack, onEntry, onStatus, actions, raw }: { lang: Lang; trip: TripRow; raw: unknown; entries: BookEntry[]; vehicle: string; driver: string; khalasi: string; staffMember: StaffRow | null; onBack: () => void; onEntry: (s: EntryStart) => void; onStatus: (status: "open" | "closed", endDate?: string) => Promise<boolean>; actions: ReactNode }) {
+  const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false); const [sheet, setSheet] = useState<"give" | "settle" | "costs" | "got" | "finish" | null>(null); const pocket = usePocket(staffMember?.id ?? "-");
+  const wk = useWork(); const say = useSay(); const w = (k: WordKey) => word(lang, k);
+  const s = wk.tripBook().sheets.find((x) => x.trip.id === t.id); const rows = labelMoney(entries, `trip:${t.id}`).rows;
+  if (!s) return null;
+  const hire = hireDue(raw); const left = s.unwrittenPaise; const due = s.duePaise + left; const closed = t.status !== "open"; const about = `${t.number} · ${tripName(t)}`;
   const tags = [...(t.vehicleId ? [`veh:${t.vehicleId}`] : []), ...(t.customerId ? [`cust:${t.customerId}`] : []), `trip:${t.id}`];
-  const about = `${t.number} · ${tripName(t)}`;
-  const closed = t.status !== "open";
-  async function flip() { setBusy(true); setFailed(false); try { if (!(await onStatus(closed ? "open" : "closed"))) setFailed(true); else if (!closed && pocket && Math.round(Number(pocket.currentBalance) || 0) !== 0) setSheet("settle"); } catch { setFailed(true); } finally { setBusy(false); } }
+  const ref = { id: t.id, number: t.number, vehicleId: t.vehicleId, customerId: t.customerId };
+  async function reopen() { setBusy(true); setFailed(false); try { if (!(await onStatus("open"))) setFailed(true); } catch { setFailed(true); } finally { setBusy(false); } }
+  const days = s.days > 0 ? say(`${s.days} ${s.days === 1 ? "day" : "days"}`, `${s.days} din`, `${s.days} दिन`) : "";
+  const until = closed ? (t.endDate ? dayWord(lang, t.endDate) : "") : "";
+  const who = t.customerName || say("the customer", "Customer", "ग्राहक");
+  const money = "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-hairline bg-surface px-4 py-3 text-sm sm:px-5";
   return (
     <div className="grid gap-4 lg:gap-5">
-      <Head lang={lang} title={tripName(t)} sub={[t.number, dayWord(lang, t.date), w(closed ? "closed" : "open")].join(" · ")} onBack={onBack} action={
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+      <Head lang={lang} title={tripName(t)} sub={[t.number, `${dayWord(lang, t.date)}${until && t.endDate !== t.date ? ` → ${until}` : ""}`, days, w(closed ? "closed" : "open")].filter(Boolean).join(" · ")} onBack={onBack} action={
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <button type="button" onClick={() => setSheet("costs")} className={primary}>{w("addCost")}</button>
-          {left > 0 ? <button type="button" onClick={() => onEntry({ kind: "income", tags, about, amount: String(left / 100), category: categoryId("income", "Trips / Freight") })} className={button}>{w("freight")}: {w("in")}</button> : null}
-          <button type="button" disabled={busy} onClick={() => void flip()} className={button}>{w(closed ? "reopen" : "finish")}</button>{actions}</div>} />
+          <button type="button" disabled={busy} onClick={() => (closed ? void reopen() : setSheet("finish"))} className={button}>{w(closed ? "reopen" : "finish")}</button>{actions}</div>} />
       {failed ? <p role="alert" className="text-sm text-red-400">{w("failed")}</p> : null}
-      <Figures list={[[w("freight"), formatRupees(rupeesToPaise(t.freight) ?? 0)], [w("earned"), formatRupees(earned)], [w("out"), formatRupees(m.outPaise)], result(lang, earned - m.outPaise - hire)]} />
-      {m.creditPaise > 0 || left > 0 || hire > 0 ? <p className="text-sm text-muted">{[m.creditPaise > 0 && paidNow > 0 ? `${w("gotAll")}: ${formatRupees(paidNow)}` : "", m.creditPaise - paidNow > 0 ? `${w("onUdhaar")}: ${formatRupees(m.creditPaise - paidNow)}` : "", left > 0 ? `${w("notWritten")}: ${formatRupees(left)}` : "", hire > 0 ? `${w("hireDue")}: ${formatRupees(hire)}` : ""].filter(Boolean).join(" · ")}</p> : null}
+      <Figures list={[[w("earned"), formatRupees(s.earnedPaise)], [w("out"), formatRupees(s.spentPaise + hire)], result(lang, s.profitPaise), [`${say("Per day", "Har din ka", "हर दिन का")}${days ? ` (${days})` : ""}`, s.days > 0 ? signed(s.perDayPaise) : "-", s.days === 0 || s.perDayPaise === 0 ? undefined : s.perDayPaise < 0 ? "bad" : "good"]]} />
+      {due > 0 ? <div className={money}><span className="min-w-0 flex-1 basis-56">{s.duePaise > 0 ? <span className="block text-warning">{say(`${formatRupees(s.duePaise)} still to come from ${who}`, `${who} se ${formatRupees(s.duePaise)} lena baaki`, `${who} से ${formatRupees(s.duePaise)} लेना बाकी`)}</span> : null}{left > 0 ? <span className="block text-warning">{w("notWritten")}: {formatRupees(left)}</span> : null}{s.paidPaise > 0 ? <span className="block text-muted">{w("gotAll")}: {formatRupees(s.paidPaise)}</span> : null}</span>
+        <button type="button" onClick={() => setSheet("got")} className={primary}>{say("Money received", "Paisa mila", "पैसा मिला")}</button></div>
+        : s.creditPaise > 0 ? <p className={`${money} text-emerald-400`}><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{say(`${who} has paid all of it: ${formatRupees(s.paidPaise)}`, `${who} ne poora paisa de diya: ${formatRupees(s.paidPaise)}`, `${who} ने पूरा पैसा दे दिया: ${formatRupees(s.paidPaise)}`)}</p> : null}
+      {hire > 0 ? <p className="text-sm text-muted">{w("hireDue")}: {formatRupees(hire)}</p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="grid min-w-0 gap-4 lg:gap-5"><TripDriver driver={staffMember} trip={{ id: t.id, number: t.number, vehicleId: t.vehicleId, customerId: t.customerId }} date={t.date} open={sheet} onOpen={setSheet} /><EntryList lang={lang} entries={m.rows} /><button type="button" onClick={() => onEntry({ kind: "expense", tags, about, staffId: staffMember?.id, accountId: pocket?.id })} className={`${button} w-fit`}>{w("otherCost")}</button></div>
+        <div className="grid min-w-0 gap-4 lg:gap-5"><TripDriver driver={staffMember} khalasi={t.khalasiId ? { id: t.khalasiId, name: khalasi } : null} days={s.days} closed={closed} trip={ref} date={t.endDate || t.date} open={sheet === "got" || sheet === "finish" ? null : sheet} onOpen={setSheet} /><EntryList lang={lang} entries={rows} /><button type="button" onClick={() => onEntry({ kind: "expense", tags, about, staffId: staffMember?.id, accountId: pocket?.id })} className={`${button} w-fit`}>{say("Expense with quantity and rate", "Kitna aur rate wala kharcha", "मात्रा और रेट वाला ख़र्च")}</button></div>
         <div className="grid min-w-0 gap-4 lg:gap-5">
-          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["rst", t.rst], ["challanNo", t.challan]]} more={ownLines((raw as { extra?: unknown } | null)?.extra)} />
+          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["freight", s.trip.freightPaise > 0 ? formatRupees(s.trip.freightPaise) : ""], ["rst", t.rst], ["challanNo", t.challan]]} more={[...(khalasi ? [[say("Helper (khalasi)", "Khalasi", "ख़लासी"), khalasi] as [string, string]] : []), ...ownLines((raw as { extra?: unknown } | null)?.extra)]} />
           <Panel title={t.challan || t.rst ? `${w("tripPapers")} · ${[t.challan, t.rst].filter(Boolean).join(" · ")}` : w("tripPapers")}><Photos owner={ownerOf("trip", t.id)} /></Panel>
-          <Spent lang={lang} title={w("out")} entries={m.rows} />
+          <Spent lang={lang} title={w("out")} entries={rows} />
         </div>
       </div>
+      {sheet === "got" ? <Sheet title={`${say("Money received", "Paisa mila", "पैसा मिला")}: ${t.number}`} onClose={() => setSheet(null)}><GotForm trip={ref} name={t.customerName} tags={tags} duePaise={s.duePaise} leftPaise={left} driver={staffMember} onDone={() => setSheet(null)} /></Sheet> : null}
+      {sheet === "finish" ? <Sheet title={`${w("finish")}: ${about}`} onClose={() => setSheet(null)}><FinishForm start={t.date} profitPaise={s.profitPaise} onSave={(end) => onStatus("closed", end)} onDone={() => setSheet(pocket && Math.round(Number(pocket.currentBalance) || 0) !== 0 ? "settle" : null)} /></Sheet> : null}
     </div>
   );
 }

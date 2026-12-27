@@ -48,3 +48,15 @@ test("S117: his pocket is found by its id, or by its name when an older phone dr
   const a = [{ id: "1", name: "Cash" }, { id: "2", name: "Umesh (driver)" }];
   assert.equal(pocketOf({ name: "Umesh", cashId: "2" }, a)?.id, "2"); assert.equal(pocketOf({ name: "umesh " }, a)?.id, "2"); assert.equal(pocketOf({ name: "Raju" }, a), undefined);
 });
+test("S122: a customer who paid the driver, written on the customer's page, is that trip's freight in his hand", () => {
+  const given = e(givePlan(D, "P", "CASH", 3000000, T1), 1); const got = e({ type: "lend_repayment", amount: 4740000, accountId: "P", borrowLendId: "rahul", note: "", tags: ["book:shop", "cust:rahul"] }, 3);
+  const c = tripCash([given, got], "P", "t1", 7740000, new Map([[got.id, 4740000]]));
+  assert.deepEqual([c.beforePaise, c.givenPaise, c.freightPaise, c.otherPaise, c.nowPaise], [0, 3000000, 4740000, 0, 7740000]);
+  // Half of it was for this trip: the rest is something else, and it still adds up.
+  const half = tripCash([given, got], "P", "t1", 7740000, new Map([[got.id, 2000000]]));
+  assert.deepEqual([half.beforePaise, half.freightPaise, half.otherPaise], [0, 2000000, 2740000]);
+});
+test("S122: toll the owner paid leaves his account, and the khalasi's daily money is the khalasi's", () => {
+  const p = costPlans([{ category: "Vehicle / Toll", categoryId: "x", amount: 100, note: "", accountId: "SBI" }, { category: "Vehicle / Diesel & fuel", categoryId: "x", amount: 200, note: "", accountId: "P" }, { category: "Vehicle / Driver daily allowance", categoryId: "x", amount: 300, note: "", accountId: "P", staffId: "k" }], "P", T1, "d", "P");
+  assert.deepEqual(p.map((x) => [x.accountId, x.tags.filter((t) => /^(staff|pay|trip):/.test(t))]), [["SBI", ["trip:t1"]], ["P", ["trip:t1", "staff:d"]], ["P", ["trip:t1", "staff:k", "pay:bhatta"]]]);
+});

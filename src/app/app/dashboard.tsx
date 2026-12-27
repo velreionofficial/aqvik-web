@@ -26,7 +26,10 @@ import { newItem, removeItem, timeOf, withBusiness, type PushItem, type WEntry }
 import { parseVehicles, withVehicle, type VehicleDraft } from "@/lib/app/vehicles";
 import { dayWord, langFrom, tabWord, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
 import { EntryDialog, field, type EntrySource, type EntryStart } from "./entry";
-import { AccountPage, LabelPage, TripList, TripPage, VehiclePage, VehiclesPage } from "./details";
+import { TripsBoard } from "./tripReport";
+import { paidTrips as paymentsOfTrips, tripSheets, type Paid, type TripSheet } from "@/lib/app/core/tripBook";
+import { tripEntries, tripFacts } from "@/lib/app/tripInput";
+import { AccountPage, LabelPage, TripPage, VehiclePage, VehiclesPage } from "./details";
 import { EntriesPage, Heading, HomePage, LookContext, Open, Panel, PeoplePage, type DetailKind, type Look } from "./home";
 import { accountRows, ReportsPage } from "./reports";
 import { PersonPage } from "./person";
@@ -236,7 +239,7 @@ export function Dashboard() {
   const terms = new Map(everStaff.map((x) => [text(x.id), readTerms(x)]));
   const staff: StaffRow[] = safeRows(everStaff.filter((x) => x.removed !== true), ["name", "phone", "role", "vehicleId", "salary", "cashId"]).map((x) => ({ ...x, ...(terms.get(x.id) ?? readTerms(null)) }));
   const extras = new Map(records(listOf("trips.json", "trips")).map((x) => [text(x.id), textMap(x.extra)]));
-  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId", "vehicle"]).map((x) => ({ ...x, hired: x.vehicleId ? "" : x.vehicle, extra: extras.get(x.id) ?? {} }));
+  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId", "khalasiId", "endDate", "vehicle"]).map((x) => ({ ...x, hired: x.vehicleId ? "" : x.vehicle, extra: extras.get(x.id) ?? {} }));
   /** Trips whose freight is in the books already: on a bill it would be asked for twice. */
   const paidTrips = new Set(entries.filter((e) => (e.type === "income" || (e.type === "lend" && !e.accountId)) && tagValue(e.tags, "trip:")).map((e) => tagValue(e.tags, "trip:") ?? ""));
   const bills = billsOf(listOf("supply-bills.json", "bills"));
@@ -412,7 +415,7 @@ export function Dashboard() {
   const bookOf = (id: string) => accountInput({ customerId: id, duePaise: partiesHere.find((p) => p.id === id)?.netPaise ?? 0, entries: myEntries, bills, trips, account: (a) => accounts.find((x) => x.id === a)?.name ?? "", truck });
   const billPaper = (b: Bill & { id?: string; customerId?: string }) => billHtml(b, business, b.id && b.customerId ? billAccount(bookOf(b.customerId), b.id, today) : null, { phone: parties.find((p) => p.id === b.customerId)?.phone, vehicle: truck });
   const work: Work = {
-    addOnce, addCategory, pocket, book: bookOf, photos: photoApi,
+    addOnce, addCategory, pocket, book: bookOf, photos: photoApi, tripBook, business: { name: ownName, address: business.address ?? "", phone: business.phone ?? "" },
     lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff, staffIds, vehicles, entries: myEntries, partial, businessName: ownName,
     file: (name) => doc(folder, name)?.body, change: writeFile, push, addParty: addPerson, write: setWriting, reload: () => void load(), open, print: openPrint,
     add: async (p, day = today) => {
@@ -456,7 +459,15 @@ export function Dashboard() {
   /** The buttons of one supply bill. */
   const billActions = (b: SafeBill) => (b.status === "cancelled" ? null : <BillActions bill={b} onEdit={() => go({ tab: "Bills", kind: "bill", id: b.id })} />);
   const saveVehicle = (d: VehicleDraft, editing: string | null) => changeFile("vehicles.json", (f) => withVehicle(f, d, editing).next);
-  const saveTripStatus = (id: string, status: "open" | "closed") => changeFile("trips.json", (f) => ({ ...((f as object) ?? {}), trips: fileList(f, "trips").map((t) => ((t as { id?: unknown } | null)?.id === id ? { ...(t as object), status } : t)) }));
+  const person = (id: string) => nameOf(id) || staff.find((x) => x.id === id)?.name || "";
+  let tripBookMade: { sheets: TripSheet[]; paid: Paid[] } | null = null;
+  function tripBook() {
+    if (tripBookMade) return tripBookMade;
+    const rows = tripEntries(myEntries, (id) => accounts.find((a) => a.id === id)?.name ?? "", lang === "hi"); const raw = new Map(fileList(tripsDoc?.body, "trips").map((x) => [(x as { id?: string } | null)?.id ?? "", x]));
+    tripBookMade = { sheets: tripSheets(trips.map((t) => tripFacts(t, raw.get(t.id), truck, person)), rows, today), paid: paymentsOfTrips(rows, Object.fromEntries(trips.map((t) => [t.number, t.id]))) };
+    return tripBookMade;
+  }
+  const saveTripStatus = (id: string, status: "open" | "closed", endDate = "") => changeFile("trips.json", (f) => ({ ...((f as object) ?? {}), trips: fileList(f, "trips").map((t) => ((t as { id?: unknown } | null)?.id === id ? { ...(t as object), status, endDate: status === "closed" ? endDate : "" } : t)) }));
 
   /** S118: what the owner owes his own people: pay of the months gone by, and money of theirs spent on the road. */
   const allMarks = parseMarks(doc(folder, "attendance.json")?.body); const oldest = partial ? myEntries.reduce((d, e) => (e.occurredAt < d ? e.occurredAt : d), "9999").slice(0, 10) : "";
@@ -484,7 +495,7 @@ export function Dashboard() {
     if (kind === "vehicle") { const v = one(vehicles); return v ? <VehiclePage key={key} lang={lang} vehicle={v} crew={crewFor(v.id)} entries={myEntries} trips={trips} today={today} onBack={goBack} onEntry={setWriting} onSave={saveVehicle} monthlyTags={(() => { const c = runningFor(contracts, v.id); return c ? contractTags(c) : []; })()}><MonthlyPanel vehicleId={v.id} vehicles={vehicles} /></VehiclePage> : null; }
     if (kind === "trip") {
       const t = one(trips);
-      return t ? <TripPage key={key} lang={lang} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} entries={myEntries} vehicle={t.vehicleId ? truck(t.vehicleId) : ""} driver={nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || ""} onBack={goBack} staffMember={staff.find((x) => x.id === t.driverId) ?? null} onEntry={setWriting} onStatus={(status) => saveTripStatus(t.id, status)} actions={<TripActions vehicles={vehicles} onPrint={() => openPrint(tripHtml({ ...t, customer: t.customerName, vehicle: t.vehicleId ? truck(t.vehicleId) : "", driver: nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || "", freightPaise: rupeesToPaise(t.freight) ?? 0 }, business))} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} billed={bills.some((b) => b.status !== "cancelled" && b.lines.some((l) => (l as { tripId?: string }).tripId === t.id))} onGone={() => go({ tab: "Trips" })} />} /> : null;
+      return t ? <TripPage key={key} lang={lang} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} entries={myEntries} vehicle={t.vehicleId ? truck(t.vehicleId) : ""} driver={person(t.driverId)} khalasi={person(t.khalasiId)} onEntry={setWriting} onBack={goBack} staffMember={staff.find((x) => x.id === t.driverId) ?? null} onStatus={(status, end) => saveTripStatus(t.id, status, end)} actions={<TripActions vehicles={vehicles} onPrint={() => openPrint(tripHtml({ ...t, customer: t.customerName, vehicle: t.vehicleId ? truck(t.vehicleId) : "", driver: nameOf(t.driverId) || staff.find((x) => x.id === t.driverId)?.name || "", freightPaise: rupeesToPaise(t.freight) ?? 0 }, business))} trip={t} raw={fileList(tripsDoc?.body, "trips").find((x) => (x as { id?: unknown } | null)?.id === t.id)} billed={bills.some((b) => b.status !== "cancelled" && b.lines.some((l) => (l as { tripId?: string }).tripId === t.id))} onGone={() => go({ tab: "Trips" })} />} /> : null;
     }
     if (kind === "account") {
       const a = one(myAccounts);
@@ -543,9 +554,7 @@ export function Dashboard() {
       {shown === "Trips" ? (
         <div className="grid gap-6">
         <Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel>
-        <Panel title={`${word(lang, "trips")} (${trips.length})`}>
-          {trips.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noTrips")}</p> : <TripList lang={lang} trips={trips.slice().sort((x, y) => y.date.localeCompare(x.date) || y.number.localeCompare(x.number)).slice(0, 300)} />}
-        </Panel>
+        <TripsBoard key={active.id} trips={trips} vehicles={vehicles} />
         </div>
       ) : null}
 

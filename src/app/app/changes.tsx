@@ -18,6 +18,7 @@ import { field } from "./entry";
 import { Panel } from "./home";
 import { PartyForm, TransferForm } from "./money";
 import { fromRows, OwnLines, toRows, type OwnRow } from "./pieces";
+import { TripPdfChoice } from "./tripReport";
 import { TripForm } from "./trips";
 import type { Business } from "@/lib/app/billPrint";
 import { GSTIN_OK } from "./setup";
@@ -92,7 +93,7 @@ export function BillActions({ bill, onEdit }: { bill: SafeBill; onEdit: () => vo
 /** The number the app gives a bilty is its own, not a line to edit. */
 const ownOf = (extra: unknown) => Object.fromEntries(Object.entries(extra && typeof extra === "object" ? (extra as Record<string, unknown>) : {}).filter(([k]) => k !== "LR no"));
 export function TripActions({ trip, raw, billed, vehicles, onPrint, onGone }: { trip: TripRow; raw: unknown; billed: boolean; vehicles: ReadonlyArray<{ id: string; number: string }>; onPrint: () => void; onGone: () => void }) {
-  const w = useWork(); const { sheet, show, close } = useSheet<"edit" | "off" | "hire">(); const hire = hireDue(raw);
+  const w = useWork(); const { sheet, show, close } = useSheet<"edit" | "off" | "hire" | "pdf">(); const hire = hireDue(raw);
   const owner = String((raw as { hire?: { owner?: unknown } } | null)?.hire?.owner ?? "");
   async function remove(): Promise<string | null> {
     if (billed) return word(w.lang, "tripBilled");
@@ -104,9 +105,10 @@ export function TripActions({ trip, raw, billed, vehicles, onPrint, onGone }: { 
   return (
     <>
       {hire > 0 ? <button type="button" onClick={() => show("hire")} className={button}>{word(w.lang, "payHire")}</button> : null}
-      <button type="button" onClick={onPrint} className={button}><Printer aria-hidden="true" className="size-4 text-muted" />PDF</button>
+      <button type="button" onClick={() => show("pdf")} className={button}><Printer aria-hidden="true" className="size-4 text-muted" />PDF</button>
       <button type="button" onClick={() => show("edit")} className={button}><Pencil aria-hidden="true" className="size-4 text-muted" />{word(w.lang, "edit")}</button>
       <button type="button" onClick={() => show("off")} aria-label={word(w.lang, "delTrip")} className={`${button} !px-3 text-muted`}><Trash2 aria-hidden="true" className="size-4" /></button>
+      {sheet === "pdf" ? <Sheet title={`PDF: ${trip.number}`} onClose={close}><TripPdfChoice trip={trip} onCustomer={onPrint} onDone={close} /></Sheet> : null}
       {sheet === "edit" ? <Sheet title={`${word(w.lang, "editTrip")} ${trip.number}`} onClose={close} wide><TripForm trip={trip} extra={ownOf((raw as { extra?: unknown } | null)?.extra)} billed={billed} vehicles={vehicles} onDone={close} /></Sheet> : null}
       {sheet === "off" ? <Sheet title={trip.number} onClose={close}><Confirm text={word(w.lang, "delTripSure")} label={word(w.lang, "delTrip")} onYes={remove} onDone={() => { close(); onGone(); }} /></Sheet> : null}
       {sheet === "hire" ? <Sheet title={word(w.lang, "payHire")} onClose={close}><ActionForm onDone={close} fields={[{ k: "account", label: word(w.lang, "account"), type: "account", wide: true }]} below={() => `${owner ? `${owner}: ` : ""}${rs(hire)}`} onSave={async (v) => {

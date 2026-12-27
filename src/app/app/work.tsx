@@ -10,6 +10,7 @@ import { X } from "lucide-react";
 
 import type { Planned, PushItem, WEntry } from "@/lib/app/writes";
 import type { AccountInput } from "@/lib/app/core/account";
+import type { Paid, TripSheet } from "@/lib/app/core/tripBook";
 import type { OParty } from "@/lib/app/overview";
 import { formatRupees, type Profile } from "@/lib/app/profiles";
 import { word, type Lang } from "@/lib/app/words";
@@ -40,6 +41,9 @@ export interface Work {
   photos: { read: (file: string) => Promise<string | null>; add: (owner: string, files: readonly File[], label?: string) => Promise<string | null>; remove: (owner: string, file: string) => Promise<boolean> };
   /** Opens the entry form, filled in. */
   write: (s: EntryStart) => void;
+  /** S122: every trip's account, worked out once for the page, and which payment paid which trip. */
+  tripBook: () => { sheets: readonly TripSheet[]; paid: readonly Paid[] };
+  business: { name: string; address: string; phone: string };
   reload: () => void; open: (kind: "person" | "crop" | "booking" | "site" | "job" | "account", id: string) => void; print: (html: string) => void;
 }
 export const WorkContext = createContext<Work | null>(null);
@@ -68,7 +72,7 @@ export function Sheet({ title, onClose, wide = false, children }: { title: strin
 export type Values = Record<string, string>;
 export interface Field {
   k: string; label: string; type?: "text" | "money" | "number" | "date" | "month" | "phone" | "select" | "party" | "account" | "check";
-  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; optional?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
+  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; /** Drivers whose pocket may not be open yet, offered as "drv:<id>". */ drivers?: ReadonlyArray<{ id: string; name: string }>; min?: string; optional?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
 }
 /** What a party field holds for someone not on the list yet: their name, to be added when the form is saved. */
 export const NEW = "new:";
@@ -121,9 +125,9 @@ export function ActionForm({ fields, start = {}, label, onSave, onDone, below, d
           return (
             <label key={f.k} className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${f.wide || f.type === "party" ? "col-span-2" : ""}`}>{f.label}{f.optional ? ` (${t("optional", "zaroori nahi", "ज़रूरी नहीं")})` : ""}
               {f.type === "select" ? <select {...common} className={field}>{f.optional ? <option value="">-</option> : null}{(f.options ?? []).map(([x, l]) => <option key={x} value={x}>{l}</option>)}</select>
-                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} /></select>
+                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} drivers={f.drivers} /></select>
                   : f.type === "party" ? <PartyField f={f} value={v[f.k] ?? ""} onChange={(x) => set(f.k, x)} />
-                    : <input {...common} type={f.type === "date" ? "date" : f.type === "month" ? "month" : "text"} max={f.max} inputMode={f.type === "money" || f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined} maxLength={f.type === "phone" ? 15 : 120} autoComplete="off" className={field} />}
+                    : <input {...common} type={f.type === "date" ? "date" : f.type === "month" ? "month" : "text"} min={f.min} max={f.max} inputMode={f.type === "money" || f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined} maxLength={f.type === "phone" ? 15 : 120} autoComplete="off" className={field} />}
               {f.hint ? <span className="text-xs">{f.hint}</span> : null}
             </label>
           );

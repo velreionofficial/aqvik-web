@@ -29,17 +29,20 @@ export interface TripInput {
   from: string; to: string; material: string; quantity: string; unit: string; rate: string;
   freight: string; freightMode: "received" | "part" | "credit" | "later"; /** S116: what was given now, when the rest stays on udhaar. */ got?: string; accountId: string; rst: string; challan: string;
   /** S47: the driver (a staff khata party) and the cash advance handed to them for the trip. */
-  driverId: string; advance: string;
+  driverId: string; advance: string; khalasiId?: string;
+  /** S122: the day it was finished, for a trip written after it was over. */
+  endDate?: string;
   /** S117: the account the driver's money was taken from, and the driver's own pocket it goes into. */
   advanceFrom?: string; pocketId?: string;
   /** S113: lines of the person's own ("Gate pass" -> "88"), kept where the app keeps a customer's own columns. */
   extra?: Record<string, string>;
 }
 
-export type TripProblem = "route" | "freight" | "creditNeedsCustomer" | "got" | "account" | "advance" | "advanceNeedsDriver" | null;
+export type TripProblem = "dates" | "route" | "freight" | "creditNeedsCustomer" | "got" | "account" | "advance" | "advanceNeedsDriver" | null;
 
 export function tripProblem(t: TripInput): TripProblem {
   if (!t.from.trim() || !t.to.trim()) return "route";
+  if (t.endDate && t.endDate < t.date) return "dates";
   const freight = t.freight.trim() === "" ? 0 : rupeesToPaise(t.freight);
   if (freight === null || (t.freightMode !== "later" && freight <= 0)) return "freight";
   if ((t.freightMode === "credit" || t.freightMode === "part") && !t.customerId) return "creditNeedsCustomer";
@@ -62,8 +65,8 @@ export const cleanExtra = (extra: Record<string, string> | undefined): Record<st
 export function buildTrip(t: TripInput, seq: number, profile: Profile, id = newId()) {
   const trip: Record<string, unknown> = {
     id, number: tripNumber(seq), date: t.date, vehicleId: t.vehicleId, customerId: t.customerId, customerName: t.customerName,
-    driverId: t.driverId, khalasiId: "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
-    unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: cleanExtra(t.extra), freight: t.freight.replace(/,/g, "").trim(), status: "open",
+    driverId: t.driverId, khalasiId: t.khalasiId ?? "", from: t.from.trim(), to: t.to.trim(), material: t.material.trim(), quantity: t.quantity.trim(),
+    unit: t.unit.trim(), rate: t.rate.replace(/,/g, "").trim(), extra: cleanExtra(t.extra), freight: t.freight.replace(/,/g, "").trim(), status: t.endDate ? "closed" : "open", ...(t.endDate ? { endDate: t.endDate } : {}),
     ...(t.rst.trim() ? { rst: t.rst.trim() } : {}), ...(t.challan.trim() ? { challan: t.challan.trim() } : {}),
     createdAt: new Date().toISOString(),
   };

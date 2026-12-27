@@ -45,19 +45,27 @@ export interface TripCash {
   /** Everything else since then: another trip, another payment. */ otherPaise: number;
   /** In his pocket now. Below zero he has spent his own, and the owner owes him. */ nowPaise: number;
 }
-/** It always adds up: before + given + freight - spent - kept - returned + other = now. */
-export function tripCash(entries: readonly Row[], pocketId: string, tripId: string, nowPaise: number): TripCash {
+/**
+ * It always adds up: before + given + freight - spent - kept - returned + other = now.
+ * What the khalasi was paid out of it is spent, not kept by the driver.
+ * S122: `paid` is how much of a payment was for this trip, by the payment's id: a customer who paid the driver, written on the customer's own page, is this trip's freight too.
+ */
+export function tripCash(entries: readonly Row[], pocketId: string, tripId: string, nowPaise: number, paid: ReadonlyMap<string, number> = new Map(), driverId = ""): TripCash {
   const out: TripCash = { beforePaise: nowPaise, givenPaise: 0, freightPaise: 0, spentPaise: 0, keptPaise: 0, returnedPaise: 0, otherPaise: 0, nowPaise };
   const mine = entries.filter((e) => moveOf(e, pocketId) !== 0);
-  const first = mine.filter((e) => ofTrip(e, tripId)).reduce((a, e) => (a === "" || e.occurredAt < a ? e.occurredAt : a), "");
+  const first = mine.filter((e) => ofTrip(e, tripId) || (paid.get(e.id) ?? 0) > 0).reduce((a, e) => (a === "" || e.occurredAt < a ? e.occurredAt : a), "");
   if (!first) return out;
   for (const e of mine) {
     const move = moveOf(e, pocketId);
-    if (!ofTrip(e, tripId)) { if (e.occurredAt >= first) { out.otherPaise += move; out.beforePaise -= move; } continue; }
+    if (!ofTrip(e, tripId)) {
+      const mineOfIt = move > 0 ? Math.min(move, paid.get(e.id) ?? 0) : 0; out.freightPaise += mineOfIt; out.beforePaise -= mineOfIt;
+      if (e.occurredAt >= first) { out.otherPaise += move - mineOfIt; out.beforePaise -= move - mineOfIt; }
+      continue;
+    }
     out.beforePaise -= move;
     if (e.type === "transfer") { if (move > 0) out.givenPaise += move; else out.returnedPaise -= move; }
     else if (move > 0) out.freightPaise += move;
-    else if (tagsOf(e.tags).some((t) => t.startsWith("pay:"))) out.keptPaise -= move;
+    else if (tagsOf(e.tags).some((t) => t.startsWith("pay:")) && (!driverId || tagsOf(e.tags).includes(`staff:${driverId}`))) out.keptPaise -= move;
     else out.spentPaise -= move;
   }
   return out;
@@ -83,10 +91,14 @@ export function settlePlans(d: { id: string; name: string }, pocketId: string, s
 
 /** What nearly every trip costs, in the order it is spent. */
 export const TRIP_COSTS = ["Shop expenses / Stock purchase", "Vehicle / Diesel & fuel", "Vehicle / Toll", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Repair & service", "Other Expense"] as const;
-export function costPlans(rows: ReadonlyArray<{ category: string; categoryId: string; amount: number; note: string }>, accountId: string, trip: TripRef, driverId: string): Planned[] {
+/** S122: `accountId` on a row: someone else paid that one (the owner, from his bank). `staffId`: whose daily money it is, when not the driver's. */
+export interface CostRow { category: string; categoryId: string; amount: number; note: string; accountId?: string; staffId?: string }
+export function costPlans(rows: readonly CostRow[], accountId: string, trip: TripRef, driverId: string, pocketId = accountId): Planned[] {
   return rows.filter((r) => r.amount > 0).map((r) => {
-    const wage = r.category === "Vehicle / Driver daily allowance";
-    return { type: "expense", amount: r.amount, accountId, categoryId: r.categoryId, note: r.note.trim(), tags: ["book:shop", ...(trip.vehicleId ? [`veh:${trip.vehicleId}`] : []), ...(trip.customerId ? [`cust:${trip.customerId}`] : []), `trip:${trip.id}`, ...(driverId ? [`staff:${driverId}`] : []), ...(wage && driverId ? ["pay:bhatta"] : [])] };
+    const wage = r.category === "Vehicle / Driver daily allowance"; const who = r.staffId ?? driverId; const from = r.accountId || accountId;
+    // What the owner paid himself is not on the driver's own page.
+    const staff = wage ? who : from === pocketId ? driverId : "";
+    return { type: "expense", amount: r.amount, accountId: from, categoryId: r.categoryId, note: r.note.trim(), tags: ["book:shop", ...(trip.vehicleId ? [`veh:${trip.vehicleId}`] : []), ...(trip.customerId ? [`cust:${trip.customerId}`] : []), `trip:${trip.id}`, ...(staff ? [`staff:${staff}`] : []), ...(wage && staff ? ["pay:bhatta"] : [])] };
   });
 }
 
