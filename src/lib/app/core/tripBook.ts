@@ -43,28 +43,40 @@ export interface Paid { paymentId: string; tripId: string; paise: number }
  * the oldest that is still due, as everybody counts it. `numbers` gives a
  * trip's id by its number, for payments that only name it in the note.
  */
-export function paidTrips(entries: readonly TripEntry[], numbers: Readonly<Record<string, string>> = {}): Paid[] {
-  const out: Paid[] = [];
+export function paidTrips(entries: readonly TripEntry[], numbers: Readonly<Record<string, string>> = {}): Paid[] { return settleDues(entries, numbers).paid; }
+
+/** One thing given on udhaar, and how much of it is still to come. `moved`: money lent from cash or bank, not work done. */
+export interface DueLeft { id: string; day: string; tags: readonly string[]; moved: boolean; paise: number; leftPaise: number }
+/** What a payment can be written against, besides a trip. */
+const LINKS = ["sbill:", "mon:", "bkg:", "site:", "job:", "crop:", "con:"] as const;
+/** S124: every due with what is left of it after all payments, so a trip, a vehicle and a customer never tell different stories. */
+export function settleDues(entries: readonly TripEntry[], numbers: Readonly<Record<string, string>> = {}): { paid: Paid[]; dues: DueLeft[] } {
+  const paid: Paid[] = []; const all: DueLeft[] = [];
   const byParty = new Map<string, TripEntry[]>();
-  for (const e of entries) { if (e.party && (e.type === "lend" || e.type === "lend_repayment")) { byParty.set(e.party, [...(byParty.get(e.party) ?? []), e]); } }
+  for (const e of entries) { if (e.party && (e.type === "lend" || e.type === "lend_repayment")) { const l = byParty.get(e.party); if (l) { l.push(e); } else { byParty.set(e.party, [e]); } } }
   for (const list of byParty.values()) {
     const sorted = [...list].sort((a, b) => a.at.localeCompare(b.at));
-    const dues = sorted.filter((e) => e.type === "lend").map((e) => ({ trip: valueOf(e.tags, "trip:"), bill: valueOf(e.tags, "sbill:"), left: e.paise }));
+    const dues = sorted.filter((e) => e.type === "lend").map((e): DueLeft => ({ id: e.id, day: e.day, tags: e.tags, moved: e.moved, paise: e.paise, leftPaise: e.paise }));
     const pays = sorted.filter((e) => e.type === "lend_repayment").map((e) => ({
-      id: e.id, left: e.paise, bill: valueOf(e.tags, "sbill:"),
+      id: e.id, left: e.paise, tags: e.tags,
       trip: valueOf(e.tags, "with:") || valueOf(e.tags, "trip:") || numbers[/^Payment for (T-\d+)/.exec(e.note)?.[1] ?? ""] || "",
     }));
-    const settle = (p: (typeof pays)[number], d: (typeof dues)[number]) => {
-      const x = Math.min(p.left, d.left);
+    const settle = (p: (typeof pays)[number], d: DueLeft) => {
+      const x = Math.min(p.left, d.leftPaise);
       if (x <= 0) { return; }
-      p.left -= x; d.left -= x;
-      if (d.trip) { out.push({ paymentId: p.id, tripId: d.trip, paise: x }); }
+      p.left -= x; d.leftPaise -= x;
+      const trip = valueOf(d.tags, "trip:");
+      if (trip) { paid.push({ paymentId: p.id, tripId: trip, paise: x }); }
     };
-    for (const p of pays) { for (const d of dues) { if ((p.trip && p.trip === d.trip) || (p.bill && p.bill === d.bill)) { settle(p, d); } } }
+    const linked = (p: (typeof pays)[number], d: DueLeft) => (p.trip !== "" && p.trip === valueOf(d.tags, "trip:")) || LINKS.some((k) => { const v = valueOf(p.tags, k); return v !== "" && v === valueOf(d.tags, k); });
+    for (const p of pays) { for (const d of dues) { if (linked(p, d)) { settle(p, d); } } }
     for (const p of pays) { for (const d of dues) { settle(p, d); } }
+    all.push(...dues);
   }
-  return out;
+  return { paid, dues: all };
 }
+/** Still to come for the work written on one label ("veh:BR26...") between two days. */
+export const stillDue = (dues: readonly DueLeft[], tag: string, from = "0000", to = "9999"): number => dues.reduce((s, d) => s + (!d.moved && d.day >= from && d.day <= to && d.tags.includes(tag) ? d.leftPaise : 0), 0);
 
 export interface TripLine { id: string; day: string; what: string; note: string; account: string; paise: number }
 export interface TripSheet {

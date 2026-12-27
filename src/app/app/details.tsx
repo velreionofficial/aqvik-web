@@ -5,6 +5,7 @@ import { useState, type ReactNode, useContext } from "react";
 import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, Pencil, Plus, Printer, TriangleAlert } from "lucide-react";
 
 import { accountBook, hireDue, labelMoney, periodDays, profitLoss, vehicleMoney, within, type BookEntry, type Period } from "@/lib/app/books";
+import { stillDue } from "@/lib/app/core/tripBook";
 import { ownLines } from "@/lib/app/pdfText";
 import { categoryLabel, categoryName } from "@/lib/app/categories";
 import { formatRupees, rupeesToPaise } from "@/lib/app/profiles";
@@ -17,6 +18,7 @@ import { TripDriver, usePocket } from "./driver";
 import { TripsBoard } from "./tripReport";
 import { FinishForm, GotForm } from "./tripMoney";
 import { Sheet, useSay, useWork, type StaffRow } from "./work";
+import { HirePanel } from "./supply";
 import { field, type EntryStart } from "./entry";
 import { EntryRow, Heading, Open, Panel, LookContext } from "./home";
 
@@ -35,9 +37,9 @@ export function Head({ lang, title, sub, onBack, action }: { lang: Lang; title: 
     </div>
   );
 }
-export function Figures({ list }: { list: Array<[label: string, value: string, tone?: "good" | "bad" | "warn"]> }) {
+export function Figures({ list, narrow = false }: { /** In half a page: two in a row. */ narrow?: boolean; list: Array<[label: string, value: string, tone?: "good" | "bad" | "warn"]> }) {
   const colour = { good: "text-emerald-400", bad: "text-red-400", warn: "text-warning" };
-  return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{list.map(([label, value, tone]) => <div key={label} className="min-w-0 rounded-2xl border border-hairline bg-surface p-4"><p className="text-sm text-muted">{label}</p><p className={`mt-1.5 [overflow-wrap:anywhere] text-base font-semibold tracking-tight min-[380px]:text-lg tabular-nums sm:text-2xl ${tone ? colour[tone] : ""}`}>{value}</p></div>)}</div>;
+  return <div className={`grid grid-cols-2 gap-3 ${narrow ? "" : "lg:grid-cols-4 lg:gap-4"}`}>{list.map(([label, value, tone]) => <div key={label} className="min-w-0 rounded-2xl border border-hairline bg-surface p-4"><p className="text-sm text-muted">{label}</p><p className={`mt-1.5 [overflow-wrap:anywhere] text-base font-semibold tracking-tight min-[380px]:text-lg tabular-nums sm:text-2xl ${tone ? colour[tone] : ""}`}>{value}</p></div>)}</div>;
 }
 export function Facts({ lang, rows, more = [] }: { lang: Lang; rows: Array<[WordKey, ReactNode]>; more?: Array<[string, string]> }) {
   const shown: Array<[string, ReactNode]> = [...rows.filter(([, v]) => v).map(([k, v]): [string, ReactNode] => [word(lang, k), v]), ...more];
@@ -109,9 +111,9 @@ export function VehiclesPage({ crew, lang, title, vehicles, entries, trips, toda
   const [adding, setAdding] = useState(false); const [period, setPeriod] = useState<Period | "all">("month");
   const w = (k: WordKey) => word(lang, k);
   const { from, to } = period === "all" ? { from: "0000", to: "9999" } : periodDays(period, today);
-  const month = within(entries, from, to);
+  const month = within(entries, from, to); const dues = useWork().tripBook().dues;
   // S118: the whole fleet first, then each vehicle, over the same days.
-  const fleet = vehicles.reduce((s, v) => { const m = vehicleMoney(month, v.id); return { earned: s.earned + m.earnedPaise, out: s.out + m.outPaise, credit: s.credit + m.creditPaise }; }, { earned: 0, out: 0, credit: 0 });
+  const fleet = vehicles.reduce((s, v) => { const m = vehicleMoney(month, v.id); return { earned: s.earned + m.earnedPaise, out: s.out + m.outPaise, credit: s.credit + stillDue(dues, `veh:${v.id}`, from, to) }; }, { earned: 0, out: 0, credit: 0 });
   const span = { month: "thisMonth", last: "lastMonth", year: "thisYear", all: "allTime", custom: "allTime" }[period] as WordKey;
   return (
     <div className="grid gap-4">
@@ -120,7 +122,7 @@ export function VehiclesPage({ crew, lang, title, vehicles, entries, trips, toda
       {vehicles.length === 0 && !adding ? <Panel><p className="py-3 text-sm text-muted">{w("noVehicles")}</p></Panel> : null}
       {vehicles.length > 0 ? <>
         <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">{([["month", "thisMonth"], ["last", "lastMonth"], ["year", "thisYear"], ["all", "allTime"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={chip(period === k)}>{w(l)}</button>)}</div>
-        <section aria-label={w("allVehicles")}><p className="mb-2 text-sm text-muted">{w("allVehicles")} ({vehicles.length})</p><Figures list={[[w("vehEarned"), formatRupees(fleet.earned)], [w("out"), formatRupees(fleet.out)], result(lang, fleet.earned - fleet.out), [w("ofUdhaar"), formatRupees(fleet.credit)]]} /></section></> : null}
+        <section aria-label={w("allVehicles")}><p className="mb-2 text-sm text-muted">{w("allVehicles")} ({vehicles.length})</p><Figures list={[[w("vehEarned"), formatRupees(fleet.earned)], [w("out"), formatRupees(fleet.out)], result(lang, fleet.earned - fleet.out), [w("ofUdhaar"), formatRupees(fleet.credit), fleet.credit > 0 ? "warn" : undefined]]} /></section></> : null}
       <div className="grid gap-3 md:grid-cols-2 lg:gap-4">
         {vehicles.map((v) => {
           const m = vehicleMoney(month, v.id); const p = m.profitPaise; const hire = monthly(v.id); const paper = papersDue(v, today)[0];
@@ -141,7 +143,7 @@ export function VehiclePage({ crew, lang, vehicle: v, entries, trips, today, onB
   const [period, setPeriod] = useState<Period | "all">("month"); const [editing, setEditing] = useState(false);
   const w = (k: WordKey) => word(lang, k);
   const days = period === "all" ? { from: "0000", to: "9999" } : periodDays(period, today);
-  const m = vehicleMoney(within(entries, days.from, days.to), v.id);
+  const m = vehicleMoney(within(entries, days.from, days.to), v.id); const due = stillDue(useWork().tripBook().dues, `veh:${v.id}`, days.from, days.to);
   // While the truck runs monthly, what is written for it counts on that arrangement too, as in the app.
   const tags = [...new Set([`veh:${v.id}`, ...monthlyTags])];
   return (
@@ -150,7 +152,7 @@ export function VehiclePage({ crew, lang, vehicle: v, entries, trips, today, onB
         <div className="flex w-full gap-2 sm:w-auto"><button type="button" onClick={() => onEntry({ kind: "expense", tags, about: v.number })} className={`${primary} flex-1`}>{w("addCost")}</button><button type="button" onClick={() => onEntry({ kind: "income", tags, about: v.number })} className={`${button} flex-1`}>{w("addIncome")}</button><button type="button" onClick={() => setEditing(!editing)} aria-label={w("edit")} className={`${button} !px-3`}><Pencil aria-hidden="true" className="size-4" /></button></div>} />
       {editing ? <VehicleForm lang={lang} start={Object.fromEntries(VEHICLE_FIELDS.map((f) => [f, v[f]])) as VehicleDraft} ids={[]} editing={v.id} onSave={onSave} onClose={() => setEditing(false)} /> : null}
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">{([["month", "thisMonth"], ["last", "lastMonth"], ["year", "thisYear"], ["all", "allTime"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={chip(period === k)}>{w(l)}</button>)}</div>
-      <Figures list={[[w("vehEarned"), formatRupees(m.earnedPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.profitPaise), [w("ofUdhaar"), formatRupees(m.creditPaise)]]} />
+      <Figures list={[[w("vehEarned"), formatRupees(m.earnedPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.profitPaise), [w("ofUdhaar"), formatRupees(due), due > 0 ? "warn" : undefined]]} />
       {children}
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <div className="grid min-w-0 gap-4 lg:gap-5">
@@ -204,11 +206,10 @@ export function TripPage({ lang, trip: t, entries, vehicle, driver, khalasi, sta
       {due > 0 ? <div className={money}><span className="min-w-0 flex-1 basis-56">{s.duePaise > 0 ? <span className="block text-warning">{say(`${formatRupees(s.duePaise)} still to come from ${who}`, `${who} se ${formatRupees(s.duePaise)} lena baaki`, `${who} से ${formatRupees(s.duePaise)} लेना बाकी`)}</span> : null}{left > 0 ? <span className="block text-warning">{w("notWritten")}: {formatRupees(left)}</span> : null}{s.paidPaise > 0 ? <span className="block text-muted">{w("gotAll")}: {formatRupees(s.paidPaise)}</span> : null}</span>
         <button type="button" onClick={() => setSheet("got")} className={primary}>{say("Money received", "Paisa mila", "पैसा मिला")}</button></div>
         : s.creditPaise > 0 ? <p className={`${money} text-emerald-400`}><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{say(`${who} has paid all of it: ${formatRupees(s.paidPaise)}`, `${who} ne poora paisa de diya: ${formatRupees(s.paidPaise)}`, `${who} ने पूरा पैसा दे दिया: ${formatRupees(s.paidPaise)}`)}</p> : null}
-      {hire > 0 ? <p className="text-sm text-muted">{w("hireDue")}: {formatRupees(hire)}</p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <div className="grid min-w-0 gap-4 lg:gap-5"><TripDriver driver={staffMember} khalasi={t.khalasiId ? { id: t.khalasiId, name: khalasi } : null} days={s.days} closed={closed} trip={ref} date={t.endDate || t.date} open={sheet === "got" || sheet === "finish" ? null : sheet} onOpen={setSheet} /><EntryList lang={lang} entries={rows} /><button type="button" onClick={() => onEntry({ kind: "expense", tags, about, staffId: staffMember?.id, accountId: pocket?.id })} className={`${button} w-fit`}>{say("Expense with quantity and rate", "Kitna aur rate wala kharcha", "मात्रा और रेट वाला ख़र्च")}</button></div>
+        <div className="grid min-w-0 gap-4 lg:gap-5"><HirePanel trip={t} raw={raw} />{t.hired ? null : <TripDriver driver={staffMember} khalasi={t.khalasiId ? { id: t.khalasiId, name: khalasi } : null} days={s.days} closed={closed} trip={ref} date={t.endDate || t.date} open={sheet === "got" || sheet === "finish" ? null : sheet} onOpen={setSheet} />}<EntryList lang={lang} entries={rows} /><button type="button" onClick={() => onEntry({ kind: "expense", tags, about, staffId: staffMember?.id, accountId: pocket?.id })} className={`${button} w-fit`}>{say("Expense with quantity and rate", "Kitna aur rate wala kharcha", "मात्रा और रेट वाला ख़र्च")}</button></div>
         <div className="grid min-w-0 gap-4 lg:gap-5">
-          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["freight", s.trip.freightPaise > 0 ? formatRupees(s.trip.freightPaise) : ""], ["rst", t.rst], ["challanNo", t.challan]]} more={[...(khalasi ? [[say("Helper (khalasi)", "Khalasi", "ख़लासी"), khalasi] as [string, string]] : []), ...ownLines((raw as { extra?: unknown } | null)?.extra)]} />
+          <Facts lang={lang} rows={[["customer", t.customerName ? <Open key="c" kind="person" id={t.customerId}>{t.customerName}</Open> : ""], ["vehicle", vehicle ? <Open key="v" kind="vehicle" id={t.vehicleId}>{vehicle}</Open> : t.hired ? `${t.hired} (${w("hiredTruck")})` : ""], ["driver", driver ? <Open key="d" kind="person" id={t.driverId}>{driver}</Open> : ""], ["material", t.material], ["qty", t.quantity ? `${t.quantity} ${t.unit}` : ""], ["rate", t.rate], ["freight", s.trip.freightPaise > 0 ? formatRupees(s.trip.freightPaise) : ""], ["rst", t.rst], ["challanNo", t.challan]]} more={[...(khalasi ? [[say("Helper (khalasi)", "Khalasi", "ख़लासी"), khalasi] as [string, string]] : []), ...ownLines((raw as { extra?: unknown } | null)?.extra)]} />
           <Panel title={t.challan || t.rst ? `${w("tripPapers")} · ${[t.challan, t.rst].filter(Boolean).join(" · ")}` : w("tripPapers")}><Photos owner={ownerOf("trip", t.id)} /></Panel>
           <Spent lang={lang} title={w("out")} entries={rows} />
         </div>
@@ -235,12 +236,12 @@ export function AccountPage({ lang, account, entries, onBack, onPrint, actions }
 
 /** A crop, a booking, a site or a job: its money and every entry on it. */
 export function LabelPage({ lang, title, sub, tag, entries, facts, onBack, children }: { lang: Lang; title: string; sub: string; tag: string; entries: BookEntry[]; facts: Array<[WordKey, ReactNode]>; onBack: () => void; children?: ReactNode }) {
-  const m = labelMoney(entries, tag); const w = (k: WordKey) => word(lang, k);
+  const m = labelMoney(entries, tag); const due = stillDue(useWork().tripBook().dues, tag); const w = (k: WordKey) => word(lang, k);
   return (
     <div className="grid gap-4 lg:gap-5">
       <Head lang={lang} title={title} sub={sub} onBack={onBack} />
       {children}
-      <Figures list={[[w("in"), formatRupees(m.inPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.inPaise + m.creditPaise - m.outPaise), [w("onUdhaar"), formatRupees(m.creditPaise), m.creditPaise > 0 ? "warn" : undefined]]} />
+      <Figures list={[[w("in"), formatRupees(m.inPaise)], [w("out"), formatRupees(m.outPaise)], result(lang, m.inPaise + m.creditPaise - m.outPaise), [w("onUdhaar"), formatRupees(due), due > 0 ? "warn" : undefined]]} />
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5"><EntryList lang={lang} entries={m.rows} /><div className="grid min-w-0 gap-4 lg:gap-5"><Facts lang={lang} rows={facts} /><Spent lang={lang} title={w("out")} entries={m.rows} /></div></div>
     </div>
   );

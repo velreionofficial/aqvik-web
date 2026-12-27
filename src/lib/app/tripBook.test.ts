@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { paidTrips, paperMoney, tripDays, tripsHtml, tripSheets, tripTotals, type TripEntry, type TripFacts } from "./core/tripBook.ts";
+import { paidTrips, paperMoney, settleDues, stillDue, tripDays, tripsHtml, tripSheets, tripTotals, type TripEntry, type TripFacts } from "./core/tripBook.ts";
 
 const trip = (p: Partial<TripFacts> = {}): TripFacts => ({ id: "t4", number: "T-0004", date: "2026-12-28", endDate: "2026-12-29", open: false, vehicle: "BR26GC0847", customerId: "rahul", customer: "Rahul", driver: "Mahesh", khalasi: "", from: "Patna", to: "Gaya", material: "Sand", quantity: "39.5", unit: "ton", rate: "1200", rst: "", challan: "", freightPaise: 4740000, hireDuePaise: 0, ...p });
 let n = 0;
@@ -48,4 +48,14 @@ test("S122: the paper has every line or one line a trip, and nothing typed can b
   assert.ok(!full.includes("<script>") && !full.includes("<b>Patna"));
   assert.ok(short.includes("Profit ₹10,900.00") && !short.includes("Diesel"));
   assert.equal(paperMoney(-12345678), "-₹1,23,456.78");
+});
+test("S124: a vehicle shows what is still to come, not all that was once on udhaar", () => {
+  const veh = (id: string, paise: number, at: string, day: string, tags: string[]) => ({ ...credit(id, paise, at, tags), day });
+  const work = [veh("t4", 4740000, "2", "2026-12-28", ["veh:V", "trip:t4"]), veh("", 1000, "1", "2026-11-05", ["veh:V", "mon:2026-11"]), veh("", 2000, "3", "2026-12-28", ["veh:W", "mon:2026-12"])];
+  const left = (pays: TripEntry[], from?: string) => { const d = settleDues([...work, ...pays]).dues; return [stillDue(d, "veh:V", from), stillDue(d, "veh:W", from)]; };
+  assert.deepEqual(left([]), [4741000, 2000]);
+  // Rahul paid the trip: nothing of it is left on the truck, on this month's page or on the whole.
+  assert.deepEqual(left([pay(4740000, "4", ["with:t4"])]), [1000, 2000]); assert.deepEqual(left([pay(4740000, "4", ["with:t4"])], "2026-12-01"), [0, 2000]);
+  // Money that names no work pays the oldest first, and one month's rent pays that month.
+  assert.deepEqual(left([pay(1500, "4")]), [4739500, 2000]); assert.deepEqual(left([pay(2000, "4", ["mon:2026-12"])]), [4741000, 0]);
 });

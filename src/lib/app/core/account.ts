@@ -6,7 +6,7 @@
  */
 export interface AccountEntry { id: string; type: string; amount: number; /** Money moved into or out of an account. */ moved: boolean; party: string; tags: string[]; note: string; day: string; at: string; /** The account's name: Cash, SBI. */ mode: string }
 export interface Load { date: string; vehicle: string; rst: string; challan: string; place: string; material: string; quantity: string; unit: string; rate: string; gross: string; tare: string; extra: Record<string, string>; amountPaise: number }
-export interface AccountBill { id: string; number: string; date: string; live: boolean; tripIds: string[]; loads: Load[] }
+export interface AccountBill { id: string; number: string; date: string; live: boolean; tripIds: string[]; /** S125: its trips that are on udhaar by themselves: they are this bill's loads, not more supply. */ khataTrips?: string[]; loads: Load[] }
 export interface AccountTrip { id: string; number: string; load: Load }
 export interface AccountInput { customerId: string; entries: readonly AccountEntry[]; /** What they owe now, as the khata has it; below zero is an advance. */ duePaise: number; bills: readonly AccountBill[]; trips: readonly AccountTrip[] }
 
@@ -42,6 +42,7 @@ function itemsOf(input: AccountInput): Item[] {
     const items: Item[] = [];
     const bills = new Map<string, { net: number; at: string; day: string; number: string }>();
     const trips = new Map<string, { net: number; at: string; day: string; note: string }>();
+    const billOfTrip = new Map(input.bills.filter((b) => b.live).flatMap((b) => (b.khataTrips ?? []).map((t) => [t, b.id] as const)));
     for (const e of input.entries) {
         const mine = e.party === input.customerId;
         const base = { day: e.day, at: e.at, bill: "" };
@@ -53,7 +54,7 @@ function itemsOf(input: AccountInput): Item[] {
         if (effect === 0) { continue; }
         // S119: what they owed before these books began is the previous balance, not a supply or a charge.
         if (e.tags.includes("old:due")) { continue; }
-        const bill = after(e.tags, "sbill:"); const trip = after(e.tags, "trip:");
+        const trip = after(e.tags, "trip:"); const bill = after(e.tags, "sbill:") || (e.type === "borrow" ? "" : billOfTrip.get(trip) ?? "");
         if (bill && !e.moved) {
             const b = bills.get(bill) ?? { net: 0, at: e.at, day: e.day, number: "" };
             b.net += effect;
@@ -61,7 +62,7 @@ function itemsOf(input: AccountInput): Item[] {
             b.number = b.number || (/^Supply bill (\S+)/.exec(e.note)?.[1] ?? "");
             bills.set(bill, b);
         } else if (e.moved && effect < 0) {
-            items.push({ ...base, effect, payment: { date: e.day, mode: e.mode, note: /^(Payment|Udhaar) received$/i.test(e.note) ? "" : e.note, amountPaise: -effect } });
+            items.push({ ...base, effect, payment: { date: e.day, mode: after(e.tags, "gave:") ? "" : e.mode, note: /^(Payment|Udhaar) received$/i.test(e.note) ? "" : e.note, amountPaise: -effect } });
         } else if (trip && !e.moved && e.type !== "borrow") {
             const t = trips.get(trip) ?? { net: 0, at: e.at, day: e.day, note: e.note };
             t.net += effect; trips.set(trip, t);
@@ -77,8 +78,11 @@ function itemsOf(input: AccountInput): Item[] {
         const ref = known?.number || b.number; const day = known?.date || b.day;
         const sum = known ? known.loads.reduce((s, l) => s + l.amountPaise, 0) : 0;
         // Loads are listed only when they add up to what the khata charged for the bill; the paper never shows two totals.
-        const supply = known && sum === b.net ? known.loads.map((load) => ({ ref, load })) : [{ ref, load: plain(day, b.net) }];
-        items.push({ day, at: b.at, effect: b.net, bill: id, supply });
+        // S125: a trip's freight changed after the bill was made: the bill keeps its loads and the difference is said by itself.
+        const differs = known && sum !== b.net && (known.khataTrips ?? []).length > 0;
+        const other: OtherRow | undefined = differs ? { date: day, kind: b.net > sum ? "given" : "less", ref: "", note: ref, amountPaise: b.net - sum } : undefined;
+        const supply = known && (sum === b.net || differs) ? known.loads.map((load) => ({ ref, load })) : [{ ref, load: plain(day, b.net) }];
+        items.push({ day, at: b.at, effect: b.net, bill: id, supply, ...(other ? { other } : {}) });
     }
     for (const [id, t] of trips) {
         if (t.net === 0) { continue; }

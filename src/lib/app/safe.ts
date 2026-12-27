@@ -62,8 +62,8 @@ export function businessOf(v: unknown): Business {
   return out as Business;
 }
 
-const LINE_KEYS = ["date", "material", "quantity", "unit", "rate", "amount", "vehicle", "rst", "challan", "place", "tripId", "gross", "tare"] as const;
-export type SafeBill = Bill & { id: string; customerId?: string; lines: Array<BillLine & { tripId?: string }> };
+const LINE_KEYS = ["date", "material", "quantity", "unit", "rate", "amount", "vehicle", "rst", "challan", "place", "tripId", "khata", "gross", "tare"] as const;
+export type SafeBill = Omit<Bill, "lines"> & { id: string; customerId?: string; lines: Array<BillLine & { tripId?: string; khata?: string }> };
 
 /** The supply bills of a file, each with text fields and lines that are records. */
 export function billsOf(v: unknown): SafeBill[] {

@@ -30,7 +30,7 @@ export function CostsForm({ trip, driver, khalasi, days, date, onDone }: { trip:
   const [rows, setRows] = useState<Row[]>(() => [
     row("material", "Shop expenses / Stock purchase"), row("diesel", "Vehicle / Diesel & fuel"), row("toll", "Vehicle / Toll"),
     row("driver", BHATTA, { perDay: "", days: count, staffId: driver?.id ?? "" }), row("khalasi", BHATTA, { perDay: "", days: count, staffId: khalasi?.id ?? "" }),
-    row("loading", "Vehicle / Loading & unloading"), row("repair", "Vehicle / Repair & service"), row("own1", OTHER, { own: "" }),
+    row("loading", "Vehicle / Loading & unloading"), row("kanta", "Vehicle / Weighbridge - dharam kanta"), row("repair", "Vehicle / Repair & service"), row("own1", OTHER, { own: "" }),
   ]);
   const [who, setWho] = useState(driver ? pocket?.id ?? `drv:${driver.id}` : ""); const [day, setDay] = useState(date > w.today ? w.today : date);
   const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);

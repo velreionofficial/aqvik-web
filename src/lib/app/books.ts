@@ -6,9 +6,9 @@
  * no money, so work done on udhaar is counted apart until it is paid.
  * Pure; tested in books.test.ts.
  */
+import { hireState, type Hire } from "./core/supplyHelp.ts";
 import { categoryName } from "./categories.ts";
 import type { OEntry } from "./overview.ts";
-import { rupeesToPaise } from "./profiles.ts";
 import { dayOf } from "./report.ts";
 
 export type BookEntry = OEntry & { counterAccountId?: string | null };
@@ -45,8 +45,7 @@ export function labelMoney(entries: readonly BookEntry[], tag: string): LabelMon
 
 /** A hired truck's hire not yet paid is still the trip's cost. */
 export function hireDue(trip: unknown): number {
-  const h = (trip as { hire?: { amount?: unknown; paid?: unknown } } | null)?.hire;
-  return h && !h.paid && typeof h.amount === "string" ? rupeesToPaise(h.amount) ?? 0 : 0;
+  return hireState((trip as { hire?: Hire } | null)?.hire).leftPaise;
 }
 
 export type Period = "month" | "last" | "year";

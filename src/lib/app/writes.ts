@@ -100,7 +100,7 @@ export function staffEvent(action: StaffAction, staff: { id: string; name: strin
 }
 
 /* ---- supply bills ---- */
-export interface BillInput { id?: string; date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; challan?: string; extra?: Record<string, string>; tripId?: string; keptPaise?: number }
+export interface BillInput { id?: string; date: string; rst: string; vehicle: string; place: string; material: string; quantity: string; unit: string; rate: string; challan?: string; extra?: Record<string, string>; tripId?: string; keptPaise?: number; /** S125: what of it is on udhaar through its trip. */ khata?: string }
 type Raw = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const money = (l: BillInput): number | null => { const q = Number(l.quantity.replace(/,/g, "")); const r = Number(l.rate.replace(/,/g, "")); return q > 0 && r > 0 ? Math.round((Math.round(q * 1000) * Math.round(r * 100)) / 1000) : null; };
@@ -109,7 +109,7 @@ export const inputPaise = (l: BillInput): number => money(l) ?? l.keptPaise ?? 0
 /** A bill's rows as the form shows them. */
 export function billInputs(lines: unknown): BillInput[] {
   return (Array.isArray(lines) ? (lines as Raw[]) : []).filter((l) => l && typeof l === "object").map((l) => {
-    const row: BillInput = { id: text(l.id), date: text(l.date), rst: text(l.rst), vehicle: text(l.vehicle), place: text(l.place), material: text(l.material), quantity: text(l.quantity), unit: text(l.unit) || "ton", rate: text(l.rate), challan: text(l.challan), extra: Object.fromEntries(Object.entries((l.extra && typeof l.extra === "object" ? l.extra : {}) as Raw).map(([k, v]) => [k, text(v)])), ...(text(l.tripId) ? { tripId: text(l.tripId) } : {}) };
+    const row: BillInput = { id: text(l.id), date: text(l.date), rst: text(l.rst), vehicle: text(l.vehicle), place: text(l.place), material: text(l.material), quantity: text(l.quantity), unit: text(l.unit) || "ton", rate: text(l.rate), challan: text(l.challan), extra: Object.fromEntries(Object.entries((l.extra && typeof l.extra === "object" ? l.extra : {}) as Raw).map(([k, v]) => [k, text(v)])), ...(text(l.tripId) ? { tripId: text(l.tripId) } : {}), ...(text(l.khata) ? { khata: text(l.khata) } : {}) };
     const own = Math.round(Number(text(l.amount).replace(/,/g, "")) * 100);
     return money(row) === null && own > 0 ? { ...row, keptPaise: own } : row;
   });
@@ -120,7 +120,7 @@ export function billLines(raw: unknown, inputs: readonly BillInput[], newId: () 
   return inputs.filter((l) => inputPaise(l) > 0).map((l) => {
     const before = l.id ? old.get(l.id) : undefined;
     const row: Raw = { ...(before ?? {}), extra: l.extra ? cleanExtra(l.extra) : before?.extra ?? {}, id: before ? l.id : newId(), date: l.date, material: l.material.trim(), quantity: l.quantity.trim(), unit: l.unit.trim() || "ton", rate: l.rate.trim(), amount: (inputPaise(l) / 100).toFixed(2) };
-    for (const [k, v] of [["rst", l.rst.trim()], ["challan", l.challan === undefined ? text(before?.challan) : l.challan.trim()], ["vehicle", l.vehicle.trim().toUpperCase()], ["place", l.place.trim()], ["tripId", l.tripId ?? ""]] as const) { if (v) row[k] = v; else delete row[k]; }
+    for (const [k, v] of [["rst", l.rst.trim()], ["challan", l.challan === undefined ? text(before?.challan) : l.challan.trim()], ["vehicle", l.vehicle.trim().toUpperCase()], ["place", l.place.trim()], ["tripId", l.tripId ?? ""], ["khata", l.khata ?? ""]] as const) { if (v) row[k] = v; else delete row[k]; }
     // A changed quantity no longer agrees with the slip's own weights.
     if (before && text(before.quantity) !== row.quantity) { delete row.gross; delete row.tare; }
     return row;

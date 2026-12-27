@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { billHtml, tripHtml, billTotalPaise, type Bill, type Business } from "@/lib/app/billPrint";
-import { businessTags, buildBill, lineFromTrip, linePaise, pushBody, tripsToBill, type BillLineInput, type PlannedEntry, type TripRecord } from "@/lib/app/business";
+import { amountOf, buildBill, buildTrip, tripDues, type BillLineInput, type PlannedEntry, type TripRecord } from "@/lib/app/business";
 import {
   accountInProfile, docFolder, formatRupees, inProfile, isBusiness, isLegacy, merge3, parseProfiles, netInProfile, partyInProfile, partyUse,
   profileName, rupeesToPaise, tagsFor, type Profile, type PackId } from "@/lib/app/profiles";
@@ -17,17 +17,17 @@ import { dayOf, lastMonths, monthName } from "@/lib/app/report";
 import { billsOf, businessOf, records, rows as safeRows, text, textMap, type SafeBill } from "@/lib/app/safe";
 import { ALL_TABS, tabsFor, withGodowns, type Tab } from "@/lib/app/tabs";
 import type { EntryEvent } from "@/lib/app/overview";
-import { bookHtml, tagValue } from "@/lib/app/books";
+import { bookHtml, tagsOf } from "@/lib/app/books";
 import { addOwnCategory, learnCategories, newCategory, type Flow } from "@/lib/app/categories";
 import { parseBookings as allBookings } from "@/lib/app/core/booking";
 import { activeContractFor as runningFor, billedMonths, contractTags, dueRentsOf, parseContracts } from "@/lib/app/core/contract";
 import { parseCrops as allCrops } from "@/lib/app/core/crops";
-import { newItem, removeItem, timeOf, withBusiness, type PushItem, type WEntry } from "@/lib/app/writes";
+import { newItem, removeItem, timeOf, withBusiness, withRecord, type PushItem, type WEntry } from "@/lib/app/writes";
 import { parseVehicles, withVehicle, type VehicleDraft } from "@/lib/app/vehicles";
 import { dayWord, langFrom, tabWord, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
 import { EntryDialog, field, type EntrySource, type EntryStart } from "./entry";
 import { TripsBoard } from "./tripReport";
-import { paidTrips as paymentsOfTrips, tripSheets, type Paid, type TripSheet } from "@/lib/app/core/tripBook";
+import { settleDues, tripSheets, type DueLeft, type Paid, type TripSheet } from "@/lib/app/core/tripBook";
 import { tripEntries, tripFacts } from "@/lib/app/tripInput";
 import { AccountPage, LabelPage, TripPage, VehiclePage, VehiclesPage } from "./details";
 import { EntriesPage, Heading, HomePage, LookContext, Open, Panel, PeoplePage, type DetailKind, type Look } from "./home";
@@ -51,9 +51,12 @@ import { CropActions, CropsPage, FeesPage, MilkPage } from "./registers";
 import { contractRows, MonthlyPanel } from "./monthly";
 import { BookingActions, BookingsPage, parseSites as allSites, PattisPage, SiteActions, SitesPage } from "./registers2";
 import { fromRows, OwnLines, toRows, type OwnRow } from "./pieces";
-import { AccountOptions } from "./pieces";
 import { Opening, Shell } from "./shell";
 import { TripForm } from "./trips";
+import { GaveInline, gaveItems, LoadAmount, LoadHire, OwnersDue, TripPicker } from "./supply";
+import { gaveId, hireAfter, hireTrip, tripsOnKhata, type Hire } from "@/lib/app/core/supplyHelp";
+import { khataRows } from "@/lib/app/customerBook";
+import { useSay } from "./work";
 import { PurchasesPage, StockPage } from "./stock";
 import { hasAllSince, Sheet, useWork, WorkContext, type PartyKind, type StaffRow, type Work } from "./work";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
@@ -239,9 +242,7 @@ export function Dashboard() {
   const terms = new Map(everStaff.map((x) => [text(x.id), readTerms(x)]));
   const staff: StaffRow[] = safeRows(everStaff.filter((x) => x.removed !== true), ["name", "phone", "role", "vehicleId", "salary", "cashId"]).map((x) => ({ ...x, ...(terms.get(x.id) ?? readTerms(null)) }));
   const extras = new Map(records(listOf("trips.json", "trips")).map((x) => [text(x.id), textMap(x.extra)]));
-  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId", "khalasiId", "endDate", "vehicle"]).map((x) => ({ ...x, hired: x.vehicleId ? "" : x.vehicle, extra: extras.get(x.id) ?? {} }));
-  /** Trips whose freight is in the books already: on a bill it would be asked for twice. */
-  const paidTrips = new Set(entries.filter((e) => (e.type === "income" || (e.type === "lend" && !e.accountId)) && tagValue(e.tags, "trip:")).map((e) => tagValue(e.tags, "trip:") ?? ""));
+  const trips = safeRows(listOf("trips.json", "trips"), ["number", "date", "vehicleId", "customerId", "customerName", "from", "to", "place", "material", "quantity", "unit", "rate", "freight", "status", "rst", "challan", "driverId", "khalasiId", "endDate", "vehicle", "deal"]).map((x) => ({ ...x, hired: x.vehicleId ? "" : x.vehicle, extra: extras.get(x.id) ?? {} }));
   const bills = billsOf(listOf("supply-bills.json", "bills"));
 
   // S117: a driver's pocket is an account that knows whose it is, also after he has left the list.
@@ -314,7 +315,10 @@ export function Dashboard() {
     photoCount: (id) => photosOf(doc(folder, "photos.json")?.body, ownerOf("txn", id)).length, photos: (id) => <Photos owner={ownerOf("txn", id)} />, edit: (e) => <EditButton e={e} />,
     // Removed the way the phone removes one: marked gone, the server puts the balance right, and the phone drops it on its next sync.
     remove: async (e) => {
-      const ok = await push([removeItem(e, new Date().toISOString())]);
+      // S125: diesel or a tyre from a customer is two entries of one thing: they go together. A truck owner's payment taken away is owed again.
+      const pair = gaveId(tagsOf(e.tags)); const hired = hireTrip(tagsOf(e.tags)); const now = new Date().toISOString();
+      const ok = await push((pair ? entries.filter((x) => gaveId(tagsOf(x.tags)) === pair) : [e]).map((x) => removeItem(x, now)));
+      if (ok && hired) await writeFile("trips.json", (f) => withRecord(f, "trips", hired, (r) => ({ ...r, hire: hireAfter((r.hire ?? {}) as Hire, -Math.round(Number(e.amount) || 0)) })));
       if (ok) void load();
       return ok;
     },
@@ -460,11 +464,11 @@ export function Dashboard() {
   const billActions = (b: SafeBill) => (b.status === "cancelled" ? null : <BillActions bill={b} onEdit={() => go({ tab: "Bills", kind: "bill", id: b.id })} />);
   const saveVehicle = (d: VehicleDraft, editing: string | null) => changeFile("vehicles.json", (f) => withVehicle(f, d, editing).next);
   const person = (id: string) => nameOf(id) || staff.find((x) => x.id === id)?.name || "";
-  let tripBookMade: { sheets: TripSheet[]; paid: Paid[] } | null = null;
+  let tripBookMade: { sheets: TripSheet[]; paid: Paid[]; dues: DueLeft[] } | null = null;
   function tripBook() {
     if (tripBookMade) return tripBookMade;
     const rows = tripEntries(myEntries, (id) => accounts.find((a) => a.id === id)?.name ?? "", lang === "hi"); const raw = new Map(fileList(tripsDoc?.body, "trips").map((x) => [(x as { id?: string } | null)?.id ?? "", x]));
-    tripBookMade = { sheets: tripSheets(trips.map((t) => tripFacts(t, raw.get(t.id), truck, person)), rows, today), paid: paymentsOfTrips(rows, Object.fromEntries(trips.map((t) => [t.number, t.id]))) };
+    tripBookMade = { sheets: tripSheets(trips.map((t) => tripFacts(t, raw.get(t.id), truck, person)), rows, today), ...settleDues(rows, Object.fromEntries(trips.map((t) => [t.number, t.id]))) };
     return tripBookMade;
   }
   const saveTripStatus = (id: string, status: "open" | "closed", endDate = "") => changeFile("trips.json", (f) => ({ ...((f as object) ?? {}), trips: fileList(f, "trips").map((t) => ((t as { id?: unknown } | null)?.id === id ? { ...(t as object), status, endDate: status === "closed" ? endDate : "" } : t)) }));
@@ -479,7 +483,7 @@ export function Dashboard() {
   /** The record named in the address, or null: then the page itself is shown. */
   function detail() {
     if (!kind || !openId) return null;
-    if (kind === "bill") { const b = bills.find((x) => x.id === openId && x.status !== "cancelled"); return b ? <EditBill key={openId} bill={b} raw={fileList(billsDoc?.body, "bills").find((x) => (x as { id?: unknown } | null)?.id === b.id)} vehicles={vehicles} onBack={goBack} /> : null; }
+    if (kind === "bill") { const b = bills.find((x) => x.id === openId && x.status !== "cancelled"); return b ? <EditBill trips={trips} taken={new Set(bills.filter((x) => x.id !== b.id && x.status !== "cancelled").flatMap((x) => x.lines.map((l) => l.tripId ?? "")).filter(Boolean))} key={openId} bill={b} raw={fileList(billsDoc?.body, "bills").find((x) => (x as { id?: unknown } | null)?.id === b.id)} vehicles={vehicles} onBack={goBack} /> : null; }
     const key = `${active.id}-${kind}-${openId}`;
     const w = (k: WordKey) => word(lang, k);
     const one = <T extends { id: string }>(list: readonly T[]) => list.find((x) => x.id === openId);
@@ -554,6 +558,7 @@ export function Dashboard() {
       {shown === "Trips" ? (
         <div className="grid gap-6">
         <Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel>
+        <OwnersDue />
         <TripsBoard key={active.id} trips={trips} vehicles={vehicles} />
         </div>
       ) : null}
@@ -561,7 +566,7 @@ export function Dashboard() {
       {shown === "Bills" ? (
         <div className="grid gap-6">
         <AddBill key={`${active.id}-${billFor}`} lang={lang} start={billFor} profile={active} customers={myParties.filter((p) => !staffIds.has(p.id))} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
-          trips={trips} paid={paidTrips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billPaper(b))} />
+          trips={trips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billPaper(b))} />
         <Panel title={`${word(lang, "supplyBills")} (${bills.length})`}>
           {bills.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noBills")}</p> : <ul>
             {bills.slice().reverse().map((b) => (
@@ -658,13 +663,6 @@ async function readPhoto(file: string): Promise<string | null> {
   const url = `data:${res.data.mime};base64,${res.data.base64}`; seen.set(file, url); return url;
 }
 
-/** Sends money entries the way the phone does; true when none was refused. */
-async function pushEntries(entries: PlannedEntry[]): Promise<boolean> {
-  if (entries.length === 0) return true;
-  const res = await api<{ results?: Array<{ status?: string }> }>("sync/push", { method: "POST", body: pushBody(entries, () => crypto.randomUUID()) });
-  return res.status < 300 && !(res.data?.results ?? []).some((r) => r.status === "rejected");
-}
-
 const fileSeq = (file: unknown) => {
   const n = Number((file as { nextSeq?: unknown } | null)?.nextSeq);
   return Number.isFinite(n) && n > 0 ? n : 1;
@@ -682,8 +680,7 @@ function openPrint(html: string) {
 
 const UNITS = ["ton", "kg", "quintal", "cft", "brass", "nos", "trip", "litre"];
 /** S110: a card for each load with its names written out, in the page's language; a new customer can be added here. */
-function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, trips, paid, vehicles, addPerson, onPrint }: {
-  paid: ReadonlySet<string>;
+function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, trips, vehicles, addPerson, onPrint }: {
   lang: Lang; start: string; profile: Profile; customers: Party[]; file: unknown; rev: number; folder: string; onDone: () => void; trips: TripRecord[]; vehicles: Array<{ id: string; number?: string }>;
   addPerson: EntrySource["addPerson"]; onPrint: (b: Bill) => void;
 }) {
@@ -701,16 +698,15 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
   // The person's own lines while they are being typed, by load; a load taken away or brought in starts from what is on it.
   const [own, setOwn] = useState<Record<number, OwnRow[]>>({});
   const [busy, setBusy] = useState(false);
-  const total = lines.reduce((s, l) => s + (linePaise(l) ?? 0), 0);
+  const total = lines.reduce((s, l) => s + amountOf(l), 0);
   // S115: money taken with the bill, so the bill and the advance are one hisaab from the start.
-  const wk = useWork(); const ownAccounts = wk.accounts.filter((a) => !a.driverId); const [got, setGot] = useState(""); const [into, setInto] = useState("");
-  const gotPaise = got.trim() === "" ? 0 : rupeesToPaise(got) ?? -1; const intoId = into || (ownAccounts.length === 1 ? ownAccounts[0]?.id ?? "" : "");
-  const before = customers.find((c) => c.id === customerId)?.netPaise ?? 0;
+  const wk = useWork(); const say = useSay(); const ownAccounts = wk.accounts.filter((a) => !a.driverId); const [gave, setGave] = useState<Record<string, string>>(() => ({ what: "money", account: ownAccounts.length === 1 ? ownAccounts[0]?.id ?? "" : "" })); const got = gave.amount ?? "";
+  const gotPaise = got.trim() === "" ? 0 : rupeesToPaise(got) ?? -1;
+  // S125: trips on this bill that are on his udhaar already are inside what he owes: they are shown once, with the bill.
+  const onKhata = tripsOnKhata(khataRows(wk.entries), customerId);
+  const before = (customers.find((c) => c.id === customerId)?.netPaise ?? 0) - lines.reduce((s, l) => s + (l.tripId ? onKhata.get(l.tripId) ?? 0 : 0), 0);
   const setLine = (i: number, patch: Partial<BillLineInput>) => { setMsg(null); setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l))); };
-  const onBill = new Set(lines.map((l) => l.tripId).filter(Boolean));
-  const allReady = customerId ? tripsToBill(trips, fileList(file, "bills") as Array<{ status?: string; lines?: Array<{ tripId?: string }> }>, customerId).filter((t) => !onBill.has(t.id)) : [];
-  const ready = allReady.filter((t) => !paid.has(t.id));
-  const numberOf = (id?: string) => vehicles.find((v) => v.id === id)?.number ?? "";
+  const onBill = new Set([...lines.map((l) => l.tripId ?? ""), ...fileList(file, "bills").filter((b) => (b as { status?: string } | null)?.status === "issued").flatMap((b) => ((b as { lines?: Array<{ tripId?: string }> }).lines ?? []).map((l) => l?.tripId ?? ""))].filter(Boolean));
 
   async function save() {
     const known = customers.find((c) => c.id === customerId);
@@ -718,7 +714,8 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
     if (!known && !isNew) { setMsg({ ok: false, text: w("chooseCustomer") }); return; }
     if (total <= 0) { setMsg({ ok: false, text: w("pLine") }); return; }
     if (gotPaise < 0) { setMsg({ ok: false, text: w("pAmount") }); return; }
-    if (gotPaise > 0 && !intoId) { setMsg({ ok: false, text: w("pAccount") }); return; }
+    if (gotPaise > 0) { const wrong = gaveItems(gave, { w: wk, t: say, customerId: "-", name: "", day: date }); if (typeof wrong === "string") { setMsg({ ok: false, text: wrong }); return; } }
+    if (lines.some((l) => l.hire && !l.tripId && !(rupeesToPaise(l.hire.amount) ?? 0))) { setMsg({ ok: false, text: say("Write the truck owner's hire, or remove it from that load.", "Gaadi maalik ka kiraya likho, ya us load se hata do.", "गाड़ी मालिक का किराया लिखें, या उस लोड से हटा दें।") }); return; }
     setBusy(true); setMsg(null); setMade(null);
     try {
       let id = known?.id ?? "";
@@ -728,13 +725,29 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
         if (!added) { setMsg({ ok: false, text: w("failed") }); return; }
         id = added;
       }
+      // S125: a load carried by somebody else's truck gets its own trip, so what its owner is owed is kept with it.
+      let all = lines; let list: TripRecord[] = trips;
+      if (lines.some((l) => l.hire && !l.tripId)) {
+        all = lines.map((l) => (l.hire && !l.tripId && amountOf(l) > 0 ? { ...l, tripId: recordId() } : l));
+        const fresh = all.filter((l, i) => l.tripId && !lines[i]?.tripId); let made: Array<Record<string, unknown>> = [];
+        const kept = await wk.change("trips.json", (f) => {
+          const next = fileSeq(f);
+          made = fresh.map((l, i) => buildTrip({ date: l.date || date, endDate: l.date || date, vehicleId: "", customerId: id, customerName, from: "Supply", to: l.place.trim() || customerName, material: l.material, quantity: l.quantity, unit: l.unit, rate: l.rate, freight: String(amountOf(l) / 100), freightMode: "later", accountId: "", rst: l.rst, challan: l.challan ?? "", driverId: "", advance: "", extra: l.extra, hired: true, deal: "hire", hireVehicle: l.vehicle, hireOwner: l.hire?.owner, hireAmount: l.hire?.amount }, next + i, profile, l.tripId).trip);
+          return { ...((f as object) ?? {}), nextSeq: next + fresh.length, trips: [...fileList(f, "trips"), ...made] };
+        });
+        if (!kept) { setMsg({ ok: false, text: w("failed") }); return; }
+        setLines(all); list = [...trips, ...(made as unknown as TripRecord[])];
+      }
+      const dues = tripDues(all, onKhata, list, id);
       const saved = await saveFresh(folder, "supply-bills.json", file, rev, (f) => {
-        const built = buildBill({ date, customerId: id, customerName, notes, lines }, fileSeq(f), profile);
+        const built = buildBill({ date, customerId: id, customerName, notes, lines: dues.lines }, fileSeq(f), profile);
         return { next: { ...((f as object) ?? {}), nextSeq: fileSeq(f) + 1, bills: [...fileList(f, "bills"), built.bill] }, result: built };
       });
       if (!saved) { setMsg({ ok: false, text: w("failed") }); return; }
-      const ok = await pushEntries([saved.entry, ...(gotPaise > 0 ? [{ type: "lend_repayment" as const, amount: gotPaise, accountId: intoId, borrowLendId: id, note: `Payment with ${saved.bill.number}`, tags: businessTags(profile, [`cust:${id}`]) }] : [])]).catch(() => false);
-      setGot("");
+      const now = new Date().toISOString(); const write = (p: PlannedEntry, day: string) => newItem(p, { profile, id: crypto.randomUUID(), at: timeOf(day, wk.today, now), now });
+      const gift = gotPaise > 0 ? gaveItems(gave, { w: wk, t: say, customerId: id, name: customerName, day: wk.today, about: `Payment with ${saved.bill.number}` }) : [];
+      const ok = await wk.push([...dues.plans.map((d) => write(d.plan, d.day)), ...(saved.entry ? [write(saved.entry, wk.today)] : []), ...(typeof gift === "string" ? [] : gift)]).catch(() => false);
+      setGave((g) => ({ what: "money", account: g.account ?? "" }));
       setLines([emptyLine]); setOwn({}); setNotes(""); setName(""); setPhone(""); setCustomerId("");
       setMade(saved.bill);
       setMsg({ ok, text: `${saved.bill.number}: ${w(ok ? "billSaved" : "billHalf")}` });
@@ -747,7 +760,7 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
     <Panel title={w("makeBill")}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>{w("customer")}
-          <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setMsg(null); }} className={field}>
+          <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setMsg(null); if (lines.some((l) => l.tripId)) { setLines([emptyLine]); setOwn({}); } }} className={field}>
             <option value="">{w("chooseCustomer")}</option><option value="new">{w("newCustomer")}</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></label>
         <label className={label}>{w("billDate")}<input type="date" value={date} required onChange={(e) => { if (e.target.value) setDate(e.target.value); }} className={field} /></label>
@@ -756,17 +769,13 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
           <label className={label}>{w("phone")}<input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={15} className={field} /></label>
         </> : null}
       </div>
-      {ready.length > 0 ? (
-        <button type="button" onClick={() => { setOwn({}); setLines([...lines.filter((l) => linePaise(l) !== null || l.tripId), ...ready.map((t) => lineFromTrip(t, numberOf(t.vehicleId)))]); }}
-          className="mt-3 min-h-11 rounded-xl border border-primary px-4 text-sm text-primary">{w("bringTrips")} ({ready.length})</button>
-      ) : null}
-      {allReady.length > ready.length ? <p className="mt-3 text-sm text-muted">{w("onKhata")}: {allReady.filter((t) => paid.has(t.id)).map((t) => t.number).join(", ")}</p> : null}
+      {customerId && customerId !== "new" ? <TripPicker key={customerId} customerId={customerId} trips={trips} taken={onBill} vehicles={vehicles} onBring={(more) => { setOwn({}); setMsg(null); setLines([...lines.filter((l) => amountOf(l) > 0 || l.tripId), ...more].sort((a, b) => a.date.localeCompare(b.date))); }} /> : null}
       <p className="mt-3 text-sm text-muted">{w("noHint")}</p>
       <div className="mt-4 grid gap-3">
         {lines.map((l, i) => (
           <fieldset key={i} className="min-w-0 rounded-xl border border-hairline-strong p-3">
             <div className="mb-2 flex min-h-8 items-center justify-between gap-3 text-sm"><span className="text-muted">{w("load")} {i + 1}</span>
-              <span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(linePaise(l) ?? 0)}</b>{lines.length > 1 ? <button type="button" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setOwn({}); }} className="min-h-9 text-xs text-muted hover:text-foreground">{w("removeLoad")}</button> : null}</span></div>
+              <span className="flex items-center gap-3"><b className="font-medium tabular-nums">{formatRupees(amountOf(l))}</b>{lines.length > 1 ? <button type="button" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setOwn({}); }} className="min-h-9 text-xs text-muted hover:text-foreground">{w("removeLoad")}</button> : null}</span></div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <label className={label}>{w("date")}<input type="date" value={l.date} onChange={(e) => setLine(i, { date: e.target.value })} className={field} /></label>
               <label className={label}>{w("truckNo")}<input value={l.vehicle} list="aqvik-trucks" onChange={(e) => setLine(i, { vehicle: e.target.value })} maxLength={20} className={field} /></label>
@@ -777,18 +786,17 @@ function AddBill({ lang, start, profile, customers, file, rev, folder, onDone, t
               <label className={label}>{w("qty")}<input value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} inputMode="decimal" className={field} /></label>
               <label className={label}>{w("unit")}<select value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={field}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></label>
               <label className={label}>{w("rate")}<input value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} inputMode="decimal" className={field} /></label>
+              <LoadAmount key={l.tripId ?? i} line={l} onChange={(keptPaise) => setLine(i, { keptPaise })} />
             </div>
             <div className="mt-3"><OwnLines lang={lang} rows={own[i] ?? toRows(l.extra)} onRows={(x) => { setOwn({ ...own, [i]: x }); setLine(i, { extra: fromRows(x) }); }} /></div>
+            <LoadHire line={l} mine={vehicles} onChange={(hire) => setLine(i, { hire })} />
           </fieldset>
         ))}
         <datalist id="aqvik-trucks">{vehicles.map((v) => (v.number ? <option key={v.id} value={v.number} /> : null))}</datalist>
       </div>
       <button type="button" onClick={() => { const last = lines[lines.length - 1] ?? emptyLine; setLines([...lines, { ...emptyLine, date: last.date, place: last.place, material: last.material, unit: last.unit, rate: last.rate }]); }} className="mt-3 min-h-11 rounded-xl border border-hairline-strong px-4 text-sm hover:bg-white/5">{w("addLoad")}</button>
       <input value={notes} onChange={(e) => setNotes(e.target.value)} aria-label={w("note")} placeholder={w("note")} maxLength={300} className={`${field} mt-3`} />
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className={label}>{w("gotNow")}<input value={got} onChange={(e) => { setGot(e.target.value); setMsg(null); }} inputMode="decimal" className={field} /></label>
-        {got.trim() ? <label className={label}>{w("account")}<select value={intoId} onChange={(e) => { setInto(e.target.value); setMsg(null); }} className={field}><option value="">{w("chooseAccount")}</option><AccountOptions lang={lang} accounts={wk.accounts} /></select></label> : null}
-      </div>
+      <GaveInline v={gave} onChange={(v) => { setGave(v); setMsg(null); }} />
       {customerId && total > 0 && (before !== 0 || gotPaise > 0) ? (
         <dl className="mt-4 grid max-w-md gap-1.5 text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&_dt]:text-muted [&_dd]:tabular-nums">
           {before !== 0 ? <div><dt>{w("before")}{before < 0 ? ` (${w("advanceWith")})` : ""}</dt><dd>{before < 0 ? "− " : ""}{formatRupees(Math.abs(before))}</dd></div> : null}

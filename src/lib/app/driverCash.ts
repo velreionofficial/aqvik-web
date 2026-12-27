@@ -89,8 +89,6 @@ export function settlePlans(d: { id: string; name: string }, pocketId: string, s
   ];
 }
 
-/** What nearly every trip costs, in the order it is spent. */
-export const TRIP_COSTS = ["Shop expenses / Stock purchase", "Vehicle / Diesel & fuel", "Vehicle / Toll", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Repair & service", "Other Expense"] as const;
 /** S122: `accountId` on a row: someone else paid that one (the owner, from his bank). `staffId`: whose daily money it is, when not the driver's. */
 export interface CostRow { category: string; categoryId: string; amount: number; note: string; accountId?: string; staffId?: string }
 export function costPlans(rows: readonly CostRow[], accountId: string, trip: TripRef, driverId: string, pocketId = accountId): Planned[] {

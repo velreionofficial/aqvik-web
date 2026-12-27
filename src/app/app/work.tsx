@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 
 import type { Planned, PushItem, WEntry } from "@/lib/app/writes";
 import type { AccountInput } from "@/lib/app/core/account";
-import type { Paid, TripSheet } from "@/lib/app/core/tripBook";
+import type { DueLeft, Paid, TripSheet } from "@/lib/app/core/tripBook";
 import type { OParty } from "@/lib/app/overview";
 import { formatRupees, type Profile } from "@/lib/app/profiles";
 import { word, type Lang } from "@/lib/app/words";
@@ -42,7 +42,7 @@ export interface Work {
   /** Opens the entry form, filled in. */
   write: (s: EntryStart) => void;
   /** S122: every trip's account, worked out once for the page, and which payment paid which trip. */
-  tripBook: () => { sheets: readonly TripSheet[]; paid: readonly Paid[] };
+  tripBook: () => { sheets: readonly TripSheet[]; paid: readonly Paid[]; /** S124: everything on udhaar with what is left of it. */ dues: readonly DueLeft[] };
   business: { name: string; address: string; phone: string };
   reload: () => void; open: (kind: "person" | "crop" | "booking" | "site" | "job" | "account", id: string) => void; print: (html: string) => void;
 }

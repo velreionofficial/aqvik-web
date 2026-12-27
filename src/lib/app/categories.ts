@@ -18,7 +18,7 @@ const HOME_OUT = APP_EXPENSE.filter((n) => !TRADE.has(rootOf(n)));
 const HOME_IN = APP_INCOME.filter((n) => !TRADE.has(rootOf(n)));
 const SHOP_OUT = ["Shop expenses / Stock purchase", "Shop expenses / Shop rent", "Shop expenses / Staff salary", "Shop expenses / Electricity", "Shop expenses / Goods transport", "Shop expenses / Packaging", "Shop expenses / Repairs", "Financial / Loan EMI", "Other Expense"];
 const SHOP_IN = ["Shop / Counter sales", "Shop / UPI sales", "Business / Commission", "Other Income"];
-const ROAD_OUT = ["Vehicle / Diesel & fuel", "Shop expenses / Stock purchase", "Vehicle / Toll", "Vehicle / Driver pay", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Repair & service", "Vehicle / Tyres", "Vehicle / EMI", "Vehicle / Insurance & road tax", "Vehicle / Permit & challan", "Vehicle / Truck hire", "Other Expense"];
+const ROAD_OUT = ["Vehicle / Diesel & fuel", "Shop expenses / Stock purchase", "Vehicle / Toll", "Vehicle / Driver pay", "Vehicle / Driver daily allowance", "Vehicle / Loading & unloading", "Vehicle / Weighbridge - dharam kanta", "Vehicle / Repair & service", "Vehicle / Tyres", "Vehicle / EMI", "Vehicle / Insurance & road tax", "Vehicle / Permit & challan", "Vehicle / Truck hire", "Other Expense"];
 const WORK_IN = ["Business / Sales", "Business / Commission", "Other Income"];
 
 const OUT: Partial<Record<PackId, readonly string[]>> = {
@@ -49,7 +49,7 @@ const HINDI: Record<string, string> = {
   Groceries: "राशन", "Food & Dining": "खाना-पीना", Rent: "किराया", Electricity: "बिजली", "Mobile recharge": "मोबाइल रिचार्ज", Medicine: "दवाई", "Tuition & fees": "फ़ीस और ट्यूशन", Fuel: "पेट्रोल", Clothing: "कपड़े", "Loan EMI": "लोन की किस्त", "Other Expense": "और खर्च",
   Salary: "तनख्वाह", Family: "परिवार से", "Rental income": "किराया आया", Interest: "ब्याज", Gifts: "उपहार", "Other Income": "और आमदनी",
   "Stock purchase": "माल ख़रीदा", "Shop rent": "दुकान का किराया", "Staff salary": "स्टाफ़ की तनख्वाह", "Goods transport": "माल का भाड़ा", Packaging: "पैकिंग", Repairs: "मरम्मत", "Counter sales": "नकद बिक्री", "UPI sales": "यूपीआई बिक्री", Commission: "कमीशन",
-  "Diesel & fuel": "डीज़ल", Toll: "टोल", "Driver pay": "ड्राइवर की तनख्वाह", "Driver daily allowance": "ड्राइवर भत्ता", "Loading & unloading": "लोडिंग", "Repair & service": "मरम्मत और सर्विस", Tyres: "टायर", EMI: "किस्त", "Insurance & road tax": "बीमा और रोड टैक्स", "Permit & challan": "परमिट और चालान",
+  "Diesel & fuel": "डीज़ल", Toll: "टोल", "Driver pay": "ड्राइवर की तनख्वाह", "Driver daily allowance": "ड्राइवर भत्ता", "Loading & unloading": "लोडिंग", "Weighbridge - dharam kanta": "धर्मकाँटा", "Repair & service": "मरम्मत और सर्विस", Tyres: "टायर", EMI: "किस्त", "Insurance & road tax": "बीमा और रोड टैक्स", "Permit & challan": "परमिट और चालान",
   Sales: "बिक्री", "Cattle feed": "चारा", "Milk purchase": "दूध ख़रीदा", "Vet & medicine": "पशु की दवाई", "Animal purchase": "पशु ख़रीदा", Material: "सामान", Labour: "मज़दूरी", "Machine & tools hire": "मशीन का किराया", "Sub-contractor": "छोटा ठेकेदार", "Site transport": "साइट का भाड़ा",
   "Seeds & plants": "बीज", "Fertiliser & manure": "खाद", "Pesticide & spray": "कीटनाशक", "Farm labour": "मज़दूरी", "Water & diesel": "पानी और डीज़ल", "Tractor & machine hire": "ट्रैक्टर का किराया", "Land rent": "ज़मीन का किराया", "Mandi & transport": "मंडी का भाड़ा",
   Maintenance: "रखरखाव", Water: "पानी", Software: "सॉफ़्टवेयर", "Office supplies": "ऑफ़िस का सामान", "Business travel": "काम का सफ़र", Internet: "इंटरनेट",

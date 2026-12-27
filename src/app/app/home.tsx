@@ -5,7 +5,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Info, MessageCircle, Plus, Search, TriangleAlert, type LucideIcon, Camera } from "lucide-react";
 
 import { categoryLabel, categoryName } from "@/lib/app/categories";
-import { tagValue } from "@/lib/app/books";
+import { tagsOf, tagValue } from "@/lib/app/books";
 import { readQty } from "@/lib/app/tripFix";
 import { canEdit } from "@/lib/app/writes";
 import { bars, changePercent, dayFlow, duesOf, needsOf, spending, whatsappUrl, type Bar, type Need, type OEntry, type OParty } from "@/lib/app/overview";
@@ -154,9 +154,9 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
           {look ? <div className="mt-3">{look.photos(e.id)}</div> : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             
-            {!look ? null : !canEdit(e) ? <p className="text-xs text-muted">{w("linked")}</p>
+            {!look ? null : !canEdit(e) && !tagsOf(e.tags).some((x) => /^(gave|hire):/.test(x)) ? <p className="text-xs text-muted">{w("linked")}</p>
               : ask ? <><p className="w-full text-xs">{w("delSure")}</p><button type="button" disabled={busy} onClick={() => void remove()} className={`${small} !border-red-400/50 text-red-300`}>{w("delYes")}</button><button type="button" disabled={busy} onClick={() => setAsk(false)} className={small}>{w("no")}</button></>
-                : <>{look.edit(e)}<button type="button" onClick={() => setAsk(true)} className={`${small} text-muted`}>{w("del")}</button></>}
+                : <>{canEdit(e) ? look.edit(e) : null}<button type="button" onClick={() => setAsk(true)} className={`${small} text-muted`}>{w("del")}</button></>}
             {failed ? <p role="alert" className="text-xs text-red-400">{w("failed")}</p> : null}
           </div>
         </div>

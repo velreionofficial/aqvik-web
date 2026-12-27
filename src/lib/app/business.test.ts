@@ -40,8 +40,8 @@ test("a web supply bill: numbered by financial year, total on the customer's kha
   assert.equal(bill.lines.length, 1);
   assert.equal(bill.lines[0]!.amount, "58515.00");
   assert.equal(totalPaise, 5851500);
-  assert.deepEqual(entry.tags, ["book:shop", "cust:c1", "sbill:b9"]);
-  const body = pushBody([entry], () => "00000000-0000-4000-8000-000000000000");
+  assert.deepEqual(entry!.tags, ["book:shop", "cust:c1", "sbill:b9"]);
+  const body = pushBody([entry!], () => "00000000-0000-4000-8000-000000000000");
   assert.equal(body.deviceId, "aqvik-web");
   assert.equal(body.items[0]!.event.borrowLendId, "c1");
   assert.equal("accountId" in body.items[0]!.event, false);
