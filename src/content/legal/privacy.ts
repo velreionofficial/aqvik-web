@@ -2,14 +2,14 @@ import type { LegalDocument } from "@/content/legal/types";
 
 /**
  * Verbatim copy of the in-app Privacy Policy
- * (apps/mobile/src/features/settings/legalContent.ts, S52 - 20 December 2026).
+ * (apps/mobile/src/features/settings/legalContent.ts, S131 - 29 December 2026).
  * Do not reword. Change the app first, then copy it here word for word.
  */
 export const privacyPolicy: LegalDocument = {
   title: "AQVIK - Privacy Policy",
   summary: "What AQVIK collects, why, who sees it, how long it is kept, and your rights.",
   /** Privacy only; Terms and Delete Account keep siteConfig.legal.updated. */
-  updated: "2026-12-20",
+  updated: "2026-12-29",
   sections: [
     {
       id: "who-we-are",
@@ -80,7 +80,11 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `aqvik.com has no account area and uses no advertising or tracking cookies. It collects personal information only when you choose to send it:`,
+          text: `You can sign in to your AQVIK account on aqvik.com to see and write the same records as in the app; section 2 applies there too. To keep you signed in, the website sets three cookies of its own in your browser: two for your sign-in, which last up to 30 days and are removed when you sign out, and one that marks the browser as a device on your account, which lasts up to a year. They are used for nothing else, and aqvik.com uses no advertising or tracking cookies.`,
+        },
+        {
+          type: "paragraph",
+          text: `Without signing in, the website collects personal information only when you choose to send it:`,
         },
         {
           type: "list",
@@ -117,7 +121,8 @@ export const privacyPolicy: LegalDocument = {
         {
           type: "list",
           items: [
-            `We do not read your SMS, your contacts, your precise location, your microphone, or other apps.`,
+            `We do not read your SMS, your contacts, your precise location, or other apps.`,
+            `The microphone is used only on the "entry by talking" page, while it waits for your answer, and only if you allow it. Your phone's speech service (on most Android phones, Google's) turns the sound into words, on the phone itself where the phone can. AQVIK receives only the words; it keeps no recording and sends no sound to its own servers.`,
             `The camera is used only when you choose to scan a barcode or take a photo of a bill. Barcodes are read on your phone. Photos up to 6 MB are kept in your account so they survive a lost phone; bigger ones stay on your phone.`,
             `We do not currently use any third-party analytics or crash-reporting service in the app. The website uses Vercel Web Analytics, as described in section 3. If we add any other service, we will update this policy before it goes live.`,
           ],
@@ -172,7 +177,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "paragraph",
-          text: `The app can ask for two permissions, each only when you first use the feature that needs it: notifications, and the camera (to scan barcodes or photograph a bill). It does not use the microphone, contacts, location or SMS. You can refuse or withdraw either permission in your device settings; the rest of the app keeps working.`,
+          text: `The app can ask for three permissions, each only when you first use the feature that needs it: notifications, the camera (to scan barcodes or photograph a bill), and the microphone (to hear your answer when you make an entry by talking). It does not use contacts, location or SMS. You can refuse or withdraw any of them in your device settings; the rest of the app keeps working, and an entry by talking then uses the microphone key of your keyboard.`,
         },
         {
           type: "paragraph",
