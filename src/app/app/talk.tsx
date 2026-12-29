@@ -1,19 +1,17 @@
 "use client";
 
 /**
- * An entry made by talking (S149): the app's "Baat karke likho" on the
- * website. AQVIK asks one thing aloud, hears the answer through the
- * browser's microphone, says back what it heard, and only then asks the
- * next. At the end everything is read out once, and nothing is written
- * before "yes" or Save. Every question can also be typed or pressed, so the
- * page works with the voice off, the microphone refused, or in a browser
- * that cannot listen.
+ * An entry made with a guide (S149, S153): the app's "Step by step likho" on
+ * the website. AQVIK says aloud what to fill and what to press, one step at a
+ * time; the person presses or types. At the end everything is read out once,
+ * and nothing is written before Save. Nobody speaks to the page and it asks
+ * for no microphone. With the voice off, the same words are on the page.
  *
- * The questions and what an answer means are the app's (core/talk), and an
- * entry is written by the same plans as the forms, so it is the same entry
- * on every page and on the phone.
+ * The steps and what an answer means are the app's (core/talk), and an entry
+ * is written by the same plans as the forms, so it is the same entry on every
+ * page and on the phone.
  */
-import { Mic, Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { withMarkIn } from "@/lib/app/attendance";
@@ -24,52 +22,36 @@ import { dayBefore, dayIn } from "@/lib/app/core/dayIn";
 import { NO_FLEET, understandFleet } from "@/lib/app/core/fleetSpeak";
 import { parseHomeSentence } from "@/lib/app/core/homeSpeak";
 import { speakOptionsFor, type Party } from "@/lib/app/core/speak";
-import { spokenDay, spokenPlate, spokenTalkAll, spokenTalkAny, spokenTalkAnyMiss, spokenTalkAsk, spokenTalkHeard, spokenTalkMany, spokenTalkMiss, spokenTalkSaved, spokenTalkValue } from "@/lib/app/core/spokenTalk";
-import { alsoSaid, flowOf, isAnswered, khataActionOf, nextStep, probeOf, readAnswer, stepsIn, stepsOf, tripLineOf, usualDriver, whichStep, without, yesNo, type Answers, type Flow, type Miss, type Read, type StepId, type TalkCtx, type TalkPlan } from "@/lib/app/core/talk";
+import { spokenDay, spokenPlate, spokenTalkAll, spokenTalkAny, spokenTalkAsk, spokenTalkMany, spokenTalkMiss, spokenTalkSaved, spokenTalkThen, spokenTalkValue } from "@/lib/app/core/spokenTalk";
+import { isAnswered, khataActionOf, nextStep, probeOf, readTyped, stepsIn, stepsOf, tripLineOf, usualDriver, without, type Answers, type Flow, type Miss, type Read, type StepId, type TalkCtx, type TalkPlan } from "@/lib/app/core/talk";
 import { formatRupees, isBusiness, type PackId } from "@/lib/app/profiles";
 import { leftOf, planPaidIncome, readWorkFile, withNewWork, withPaid, WORK_CATEGORY, type WorkItem } from "@/lib/app/work";
 import { accountFor, fleetPlans, plainPlan, staffPlans, tripInputOf, type LineTrip } from "@/lib/app/speakPlans";
 import type { Spoken } from "@/lib/app/spoken";
 import { TALK_WORDS } from "@/lib/app/talkWords";
 import { newItem, recordId, timeOf, type Planned } from "@/lib/app/writes";
-import { dayWord, word, type Lang } from "@/lib/app/words";
+import { dayWord, word } from "@/lib/app/words";
 import { button, primary } from "./details";
 import { field } from "./entry";
-import { canHear, canSay, hearOnce, hush as quiet, sayAloud, stopHearing } from "./hear";
+import { canSay, hush as quiet, sayAloud } from "./hear";
 import { createTrip, tripsOf } from "./tripWrite";
-import { chipOf, say, useSay, useWork } from "./work";
+import { chipOf, useSay, useWork } from "./work";
 
-type Phase = "ask" | "confirm" | "all" | "done";
+type Phase = "ask" | "all" | "done";
 type No = Extract<Read, { ok: false }>;
-const TONGUE = "aqvik.talk.tongue"; const VOICE = "aqvik.talk.voice";
+const VOICE = "aqvik.talk.voice";
 const kept = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
-const tongueFor = (lang: Lang): "hi-IN" | "en-IN" => { const k = kept(TONGUE); return k === "hi-IN" || k === "en-IN" ? k : lang === "en" ? "en-IN" : "hi-IN"; };
 /** What a home spends on and gets, the usual ones first (the app's asking.ts). */
 const HOME_OUT = ["Groceries", "Food & Dining / Tea & snacks", "Food & Dining / Eating out", "Transport / Fuel", "Transport / Auto & taxi", "Home / Rent", "Utilities / Electricity", "Utilities / Mobile recharge", "Health / Medicine", "Education / Tuition & fees", "Other Expense"];
 const HOME_IN = ["Salary", "Business", "Family", "Freelance", "Rental income", "Pension", "Refunds / Cashback", "Other Income"];
 const PAY_NOTE = { salary: "Salary", bhatta: "Daily allowance", advance: "Advance", bills: "Bills for advance", returned: "Advance returned" };
 const fresh = () => ({ trip: recordId(), milk: recordId(), at: new Date().toISOString(), entries: Array.from({ length: 6 }, () => crypto.randomUUID()) });
 const row = "flex flex-wrap gap-2";
-
-/** Why nothing was heard, when the person can do something about it. */
-const whyDeaf = (lang: Lang, why: "denied" | "failed"): string => { const t = say(lang); return why === "denied"
-  ? t("The microphone is not allowed. Press the lock beside the address, allow the microphone, and press the mic again. You can also type.", "Microphone band hai. Upar address ke paas taala dabakar microphone allow karo, phir mic dabao. Likh bhi sakte ho.", "माइक्रोफ़ोन बंद है। ऊपर पते के पास ताला दबाकर माइक्रोफ़ोन की इजाज़त दें, फिर माइक दबाएँ। लिख भी सकते हैं।")
-  : t("This browser could not listen. Check the internet, or open this page in Chrome. You can also type.", "Browser sun nahi paya. Internet dekho, ya ye page Chrome mein kholo. Likh bhi sakte ho.", "ब्राउज़र सुन नहीं पाया। इंटरनेट देखें, या यह पेज क्रोम में खोलें। लिख भी सकते हैं।"); };
-
-/** A mic beside a text box: what is said is added to what is there. No button where the browser cannot listen. */
-export function HearInto({ lang, text, onText }: { lang: Lang; text: string; onText: (t: string) => void }) {
-  const [on, setOn] = useState(false); const [msg, setMsg] = useState(""); const [can, setCan] = useState(false); const w = TALK_WORDS[lang];
-  useEffect(() => { setCan(canHear()); return () => stopHearing(); }, []);
-  if (!can) return null;
-  async function press() {
-    if (on) { stopHearing(); return; }
-    setOn(true); setMsg(""); quiet(); const before = text.trim();
-    const heard = await hearOnce({ locale: tongueFor(lang), onPartial: (x) => onText([before, x].filter(Boolean).join(" ")) });
-    setOn(false); if (heard.text) onText([before, heard.text].filter(Boolean).join(" ")); else if (heard.why === "denied" || heard.why === "failed") setMsg(whyDeaf(lang, heard.why));
-  }
-  return <><button type="button" onClick={() => void press()} aria-pressed={on} className={`${on ? primary : button} min-h-12`} data-testid="hear-into"><Mic aria-hidden="true" className={`size-4 ${on ? "animate-pulse" : ""}`} />{on ? w.listening : w.tapMic}</button>{msg ? <p role="alert" className="w-full text-sm text-warning">{msg}</p> : null}</>;
-}
+/** Names shown at once; with more, the box is there to find the rest. */
+const SHOWN = 14;
+/** Answered with a number: a phone shows its number keys. */
+const NUMBER = new Set<StepId>(["amount", "freight", "litres", "fat"]);
 
 export function Talk({ start: opened }: { start: Flow | null }) {
   const w = useWork(); const t = useSay(); const S = TALK_WORDS[w.lang];
@@ -78,10 +60,9 @@ export function Talk({ start: opened }: { start: Flow | null }) {
   const [answers, setAnswers] = useState<Answers>({}); const [phase, setPhase] = useState<Phase>("ask");
   /** The question being asked again from the last page; it goes back there once answered. */
   const [fixing, setFixing] = useState<StepId | null>(null);
-  const [pending, setPending] = useState<Partial<Answers> | null>(null); const [miss, setMiss] = useState<No | null>(null);
+  const [miss, setMiss] = useState<No | null>(null);
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(""); const [saved, setSaved] = useState("");
-  const [voice, setVoice] = useState(false); const [mic, setMic] = useState(false); const [listening, setListening] = useState(false); const [tongue, setTongue] = useState<"hi-IN" | "en-IN">("hi-IN");
-  const voiceRef = useRef(false); const micRef = useRef(false); const tongueRef = useRef(tongue); const turn = useRef(0); const ids = useRef(fresh()); const writing = useRef(false);
+  const [voice, setVoice] = useState(false); const voiceRef = useRef(false); const ids = useRef(fresh()); const writing = useRef(false);
   /** Customers added in this conversation, until the page has read them again. */
   const [added, setAdded] = useState<Party[]>([]);
 
@@ -128,29 +109,14 @@ export function Talk({ start: opened }: { start: Flow | null }) {
     };
   }, [w, business, customers, offered, known, packId, dairy.members, trips, options, jobs]);
 
-  const step: StepId | null = !routing && (phase === "ask" || phase === "confirm") ? fixing ?? nextStep(flowRef.current, answers, plan) : null;
+  const step: StepId | null = !routing && phase === "ask" ? fixing ?? nextStep(flowRef.current, answers, plan) : null;
   const numberOf = (id: string) => w.vehicles.find((v) => v.id === id)?.number ?? id; const staffName = (id: string) => w.staff.find((s) => s.id === id)?.name ?? "";
 
-  /* ---- speaking and listening ---- */
-  const submitRef = useRef<(said: string) => void>(() => undefined); const lang = w.lang;
-  const listen = useCallback(async (mine: number) => {
-    if (!micRef.current || mine !== turn.current) return;
-    setListening(true);
-    const heard = await hearOnce({ locale: tongueRef.current, onPartial: (x) => { if (mine === turn.current) setText(x); } });
-    if (mine !== turn.current) return;
-    setListening(false);
-    if (heard.text) { submitRef.current(heard.text); return; }
-    if (heard.why === "denied" || heard.why === "failed") setMsg(whyDeaf(lang, heard.why));
-  }, [lang]);
-  /** Says it, then hears the answer. One that was cut short does nothing when its turn ends. */
-  const speak = useCallback(async (what: Spoken, thenListen = true) => {
-    const mine = ++turn.current; stopHearing(); setListening(false); setMsg("");
-    if (voiceRef.current) { await sayAloud(what, lang === "en" ? "en" : "hi"); await new Promise((r) => setTimeout(r, 250)); }
-    if (thenListen && mine === turn.current) void listen(mine);
-  }, [lang, listen]);
-  /** Something was pressed: AQVIK stops talking and listening. */
-  const hush = useCallback(() => { turn.current += 1; setListening(false); stopHearing(); quiet(); }, []);
-  const pressMic = () => { const was = listening; hush(); setMsg(""); if (!was) void listen(turn.current); };
+  /* ---- the voice ---- */
+  const lang = w.lang;
+  const speak = useCallback(async (what: Spoken) => { setMsg(""); if (voiceRef.current) await sayAloud(what, lang === "en" ? "en" : "hi"); }, [lang]);
+  /** Something was pressed or typed: AQVIK stops talking. */
+  const hush = useCallback(() => quiet(), []);
 
   /* ---- what an answer looks like, and how it is said ---- */
   const agoOf = (day: string) => (day === ctx.today ? 0 : day === dayBefore(ctx.today, 1) ? 1 : 2);
@@ -207,50 +173,30 @@ export function Talk({ start: opened }: { start: Flow | null }) {
   }
   const allOf = (a: Answers): Spoken => spokenTalkAll(stepsOf(flowRef.current, a, plan).filter((s) => isAnswered(s, a)).map((s) => spokenOf(s, a)));
 
-  /* ---- the conversation: the app's own (TalkScreen), step for step ---- */
-  function ask(s: StepId, a: Answers, first = false) { setPhase("ask"); setPending(null); setMiss(null); setText(""); void speak(askOf(s, a, first)); }
-  function readAll(a: Answers) { setFixing(null); setPhase("all"); setPending(null); setMiss(null); setText(""); void speak(allOf(a)); }
+  /* ---- the steps: the app's own (TalkScreen) ---- */
+  function ask(s: StepId, a: Answers, first = false, typed?: Spoken) { setPhase("ask"); setMiss(null); setText(""); const next = askOf(s, a, first); void speak(typed ? spokenTalkThen(typed, next) : next); }
+  function readAll(a: Answers) { setFixing(null); setPhase("all"); setMiss(null); setText(""); void speak(allOf(a)); }
   /** The plan for answers just given: a milk member's own questions depend on who it is. */
   const planOf = (a: Answers): TalkPlan => { const m = memberOf(a.member?.id); return { ...plan, byFat: m?.pricing === "fat", twoMilks: Boolean(m?.second && !m.second.off) }; };
-  /** An answer that is settled: by "yes", or by a press, which needs no asking back. */
-  function accept(patch: Partial<Answers>, base: Answers = answers) {
+  /** An answer given. `typed`: what was understood of typed words, said back with the next step. */
+  function accept(patch: Partial<Answers>, base: Answers = answers, typed?: Spoken) {
     const a = { ...base, ...patch }; setAnswers(a); const next = nextStep(flowRef.current, a, planOf(a));
     if (next === null) { readAll(a); return; }
-    setFixing(null); ask(next, a);
+    setFixing(null); ask(next, a, false, typed);
   }
-  const manyShown = (patch: Partial<Answers>, a: Answers) => stepsIn(flowRef.current, patch, a, plan).map((x) => shown(x, patch)).filter(Boolean).join(" · ");
   const manySpoken = (patch: Partial<Answers>, a: Answers) => spokenTalkMany(stepsIn(flowRef.current, patch, a, plan).map((x) => spokenOf(x, patch, x === "from" && patch.to !== undefined)));
-  function heardBack(patch: Partial<Answers>, a: Answers = answers) { setPending(patch); setMiss(null); setPhase("confirm"); setText(""); void speak(spokenTalkHeard(manySpoken(patch, a))); }
-  function missed(s: StepId, r: No) { setPending(null); setMiss(r); setPhase("ask"); setText(""); void speak(spokenTalkMiss(s, r.why)); }
-  function route(to: Flow, said: Partial<Answers> = {}, pressed = false) {
-    hush(); flowRef.current = to; setChosen(to); const base: Answers = pressed ? said : {}; setAnswers(base); setFixing(null);
-    const first = nextStep(to, base, plan) ?? stepsOf(to, base, plan)[0]; if (!first) return;
-    if (!pressed && Object.keys(said).length > 0) heardBack(said, base); else ask(first, base);
+  /** A name stays in the box to be corrected; a number is typed afresh. */
+  function missed(s: StepId, r: No) { setMiss(r); if (NUMBER.has(s)) setText(""); void speak(spokenTalkMiss(s, r.why)); }
+  function route(to: Flow, base: Partial<Answers> = {}) {
+    hush(); flowRef.current = to; setChosen(to); setAnswers(base); setFixing(null);
+    const first = nextStep(to, base, plan) ?? stepsOf(to, base, plan)[0]; if (first) ask(first, base);
   }
-  function submit(said: string) {
-    if (busy || !said.trim()) return;
-    if (routing) {
-      const found = flowOf(said, ctx, packId === "transport" && w.vehicles.length > 0);
-      if (found?.flow === "milkbill" || found?.flow === "newmember") { setText(""); hush(); setMsg(t("That is done on the Milk page.", "Ye Doodh wale page par hota hai.", "यह दूध वाले पेज पर होता है।")); return; }
-      if (found) route(found.flow, found.said); else { setMiss({ ok: false, why: "unknown" }); setText(""); void speak(spokenTalkAnyMiss()); }
-      return;
-    }
-    if (phase === "all") {
-      setText(""); if (yesNo(said) === "yes") { void save(); return; }
-      const wrong = whichStep(said, stepsOf(flowRef.current, answers, plan).filter((x) => isAnswered(x, answers)));
-      if (wrong) change(wrong.step, wrong.rest); else setMsg(S.miss);
-      return;
-    }
-    if (!step) return;
-    if (phase === "confirm" && pending) { const yes = yesNo(said); if (yes === "yes") { accept(pending); return; } if (yes === "no") { ask(step, answers); return; } }
-    const r = readAnswer(step, said, answers, ctx); if (!r.ok) { missed(step, r); return; }
-    heardBack({ ...(fixing ? {} : alsoSaid(flowRef.current, step, said, { ...answers, ...r.patch }, ctx, plan)), ...r.patch });
+  function submit(typed: string) {
+    if (busy || !typed.trim() || !step) return;
+    const r = readTyped(step, typed, answers, ctx); if (!r.ok) { missed(step, r); return; }
+    accept(r.patch, answers, manySpoken(r.patch, answers));
   }
-  function change(s: StepId, said = "") {
-    hush(); const a = without(s, answers); setAnswers(a); setFixing(s);
-    const r = said.trim() ? readAnswer(s, said, a, ctx) : null; if (r?.ok) heardBack(r.patch, a); else ask(s, a);
-  }
-  submitRef.current = submit;
+  function change(s: StepId) { hush(); const a = without(s, answers); setAnswers(a); setFixing(s); ask(s, a); }
 
   async function addName(name: string, s: "customer" | "who") {
     if (busy) return; hush(); setBusy(true); setMsg("");
@@ -268,7 +214,7 @@ export function Talk({ start: opened }: { start: Flow | null }) {
     if (f === "trip") {
       const line = tripLineOf(a); if (!line) return { no: word(w.lang, "pRoute") };
       const input = tripInputOf(line, account); const p = tripProblem(input);
-      if (p) return { no: word(w.lang, ({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]) };
+      if (p) return { no: word(w.lang, ({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", his: "pHis", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]) };
       const made = await createTrip(w, input, id.trip, line.amountPaise, send); return typeof made === "string" ? { no: made } : { number: made.number };
     }
     if (f === "close") {
@@ -329,21 +275,21 @@ export function Talk({ start: opened }: { start: Flow | null }) {
     try {
       const r = await write(answers); if ("no" in r) { setMsg(r.no); return; }
       const f = flowRef.current; const n = r.number ?? "";
-      setSaved(f === "trip" ? S.savedTrip(n) : f === "close" ? S.tripDone(n) : f === "attend" ? S.doneAttend : f === "work" ? S.doneWork : f === "workpay" ? S.doneWorkPay(n) : S.saved); setPhase("done"); void speak(spokenTalkSaved(f, n), false); w.reload();
+      setSaved(f === "trip" ? S.savedTrip(n) : f === "close" ? S.tripDone(n) : f === "attend" ? S.doneAttend : f === "work" ? S.doneWork : f === "workpay" ? S.doneWorkPay(n) : S.saved); setPhase("done"); void speak(spokenTalkSaved(f, n)); w.reload();
     } catch { setMsg(word(w.lang, "offline")); } finally { writing.current = false; setBusy(false); }
   }
   function begin(first: boolean) {
-    ids.current = fresh(); setSaved(""); setMsg(""); setAnswers({}); setFixing(null); setPending(null); setMiss(null); setText(""); setPhase("ask"); setChosen(opened); flowRef.current = opened ?? "money";
+    ids.current = fresh(); setSaved(""); setMsg(""); setAnswers({}); setFixing(null); setMiss(null); setText(""); setPhase("ask"); setChosen(opened); flowRef.current = opened ?? "money";
     if (opened === null) { void speak(spokenTalkAny(packId === "transport", packId === "dairy", packId === "freelance")); return; }
     const s = nextStep(opened, {}, plan); if (s && !(opened === "trip" && w.vehicles.length === 0)) ask(s, {}, first);
   }
 
-  /* It starts when the page is there, and falls silent when it is closed. The browser asks for the microphone at the first listening, never before. */
+  /* It starts when the page is there, and falls silent when it is closed. */
   const beginRef = useRef(begin); beginRef.current = begin;
   useEffect(() => {
-    micRef.current = canHear(); setMic(micRef.current); voiceRef.current = canSay() && kept(VOICE) !== "off"; setVoice(voiceRef.current); tongueRef.current = tongueFor(lang); setTongue(tongueRef.current);
+    voiceRef.current = canSay() && kept(VOICE) !== "off"; setVoice(voiceRef.current);
     const soon = setTimeout(() => beginRef.current(true), 50);
-    return () => { clearTimeout(soon); turn.current += 1; stopHearing(); quiet(); };
+    return () => { clearTimeout(soon); quiet(); };
   // Once, when it is opened: another language does not start the conversation over.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -351,18 +297,18 @@ export function Talk({ start: opened }: { start: Flow | null }) {
   /* ---- the choices of a question, for a press instead of a word ---- */
   function choices(s: StepId) {
     const pick = (label: string, patch: Partial<Answers>, key: string) => <button key={key} type="button" disabled={busy} className={chipOf(false)} onClick={() => { hush(); accept(patch); }}>{label}</button>;
-    const only = <T extends { id: string }>(list: readonly T[]) => (miss?.ids && miss.ids.length > 0 ? list.filter((x) => miss.ids?.includes(x.id)) : list).slice(0, 14);
+    const only = <T extends { id: string }>(list: readonly T[]) => (miss?.ids && miss.ids.length > 0 ? list.filter((x) => miss.ids?.includes(x.id)) : list).slice(0, SHOWN);
     switch (s) {
       case "day": return <div className={row}>{[0, 1, 2].map((n) => { const d = dayBefore(ctx.today, n); return pick(n === 0 ? S.askToday : n === 1 ? S.askYesterday : dayWord(w.lang, d), { day: d }, d); })}
         <input type="date" max={ctx.today} aria-label={S.q.day} className={`${field} !w-auto`} onChange={(e) => { if (/^20\d\d-\d\d-\d\d$/.test(e.target.value) && e.target.value <= ctx.today) { hush(); accept({ day: e.target.value }); } }} /></div>;
       case "vehicle": return <div className={row}>{only(ctx.vehicles).map((v) => pick(v.number, { vehicleId: v.id }, v.id))}</div>;
       case "truck": return <div className={row}>{only(ctx.vehicles).map((v) => pick(v.number, { truckId: v.id }, v.id))}{pick(S.noTruck, { truckId: "" }, "none")}</div>;
-      case "customer": case "who": return <div className="grid gap-3"><div className={row}>{(miss?.people ?? customers.slice(0, 10)).map((p) => pick(p.name, s === "who" ? { who: p } : { customer: p }, p.id))}{s === "customer" ? pick(S.none, { customer: null }, "none") : null}</div>
+      case "customer": case "who": return <div className="grid gap-3"><div className={row}>{(miss?.people && miss.people.length > 0 ? miss.people : customers.slice(0, SHOWN)).map((p) => pick(p.name, s === "who" ? { who: p } : { customer: p }, p.id))}{s === "customer" ? pick(S.none, { customer: null }, "none") : null}</div>
         {miss?.why === "unknown" && miss.name ? <button type="button" disabled={busy} onClick={() => void addName(miss.name ?? "", s)} className={`${button} w-fit !whitespace-normal`}>{S.addName(miss.name)}</button> : null}</div>;
       case "load": return <div className={row}>{pick(S.none, { load: null }, "none")}</div>;
       case "freight": return <div className={row}>{pick(S.later, { freightPaise: 0 }, "later")}</div>;
       case "mode": return <div className={row}>{answers.customer ? pick(S.mode.credit, { mode: "credit" }, "credit") : null}{pick(`${S.mode.received} · ${S.gallaCash}`, { mode: "received", way: "cash" }, "cash")}{pick(`${S.mode.received} · ${S.qsUpi}`, { mode: "received", way: "upi" }, "upi")}{pick(S.mode.later, { mode: "later" }, "later")}</div>;
-      case "driver": return <div className={row}>{only(ctx.staff.filter((p) => p.role === "driver")).map((p) => pick(p.name, { driverId: p.id }, p.id))}{pick(S.none, { driverId: "" }, "none")}</div>;
+      case "driver": return <div className={row}>{only(ctx.staff.filter((p) => p.role === "driver").sort((x, y) => Number(y.id === usualDriver(answers, ctx)?.id) - Number(x.id === usualDriver(answers, ctx)?.id))).map((p) => pick(p.name, { driverId: p.id }, p.id))}{pick(S.none, { driverId: "" }, "none")}</div>;
       case "side": return <div className={row}>{pick(S.side.in, { side: "in" }, "in")}{pick(S.side.out, { side: "out" }, "out")}</div>;
       case "category": { const side = answers.side ?? "out"; return <div className="grid gap-3">
         {miss?.why === "unknown" && miss.name ? <button type="button" className={`${button} w-fit !whitespace-normal`} onClick={() => { hush(); accept({ category: { name: miss.name ?? "", fresh: true } }); }}>{S.addCategory(miss.name)}</button> : null}
@@ -374,8 +320,9 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       case "member": return <div className={row}>{only(ctx.members ?? []).map((m) => pick(m.name, { member: { id: m.id, name: m.name } }, m.id))}</div>;
       case "kind": { const first = memberOf(answers.member?.id)?.milk ?? "cow"; return <div className={row}>{pick(S.kind[first], { second: false }, "first")}{pick(S.kind[first === "cow" ? "buffalo" : "cow"], { second: true }, "second")}</div>; }
       case "which": return <div className={row}>{only(ctx.openTrips ?? []).map((x) => pick(`${x.number} · ${numberOf(x.vehicleId)} · ${x.from} → ${x.to}`, { tripId: x.id }, x.id))}</div>;
-      case "client": return <div className={row}>{(miss?.people && miss.people.length > 0 ? miss.people : customers.slice(0, 10)).map((p) => pick(p.name, { client: { id: p.id, name: p.name } }, p.id))}{pick(S.noClient, { client: { id: "", name: "" } }, "none")}</div>;
-      case "due": return <div className={row}>{[7, 15, 30].map((n) => pick(S.inDays(n), { due: dayBefore(w.today, -n) }, `d${n}`))}{pick(S.noDue, { due: "" }, "none")}</div>;
+      case "client": return <div className={row}>{(miss?.people && miss.people.length > 0 ? miss.people : customers.slice(0, SHOWN)).map((p) => pick(p.name, { client: { id: p.id, name: p.name } }, p.id))}{pick(S.noClient, { client: { id: "", name: "" } }, "none")}</div>;
+      case "due": return <div className={row}>{[7, 15, 30].map((n) => pick(S.inDays(n), { due: dayBefore(w.today, -n) }, `d${n}`))}{pick(S.noDue, { due: "" }, "none")}
+        <input type="date" min={ctx.today} aria-label={S.otherDate} className={`${field} !w-auto`} onChange={(e) => { if (/^20\d\d-\d\d-\d\d$/.test(e.target.value) && e.target.value >= ctx.today) { hush(); accept({ due: e.target.value }); } }} /></div>;
       case "job": return <div className={row}>{only(jobs).map((j) => pick([j.clientName, j.title].filter(Boolean).join(" · "), { jobId: j.id }, j.id))}</div>;
       case "amount": { const j = flowRef.current === "workpay" ? work.find((x) => x.id === answers.jobId) : undefined; const left = j ? leftOf(j).netPaise : 0; return left > 0 ? <div className={row}>{pick(formatRupees(left), { amountPaise: left }, "all-left")}</div> : null; }
       case "mark": return <div className={row}>{(["P", "A", "H"] as const).map((k) => pick(S.mark[k], { mark: k }, k))}</div>;
@@ -386,45 +333,56 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       default: return null;
     }
   }
+  /** How this step is answered: a press, typing, or either. A long list keeps the box, to find a name in it. */
+  function howOf(s: StepId): "pick" | "type" | "both" {
+    const long = (n: number) => (n > SHOWN ? "both" as const : "pick" as const); const m = milkOf(answers);
+    switch (s) {
+      case "from": case "to": case "title": return "type";
+      case "amount": return flowRef.current === "workpay" ? "both" : "type";
+      case "load": case "freight": case "customer": case "who": case "client": case "category": return "both";
+      case "litres": return m && (answers.shift === "evening" ? m.eveningMl : m.morningMl || m.eveningMl) > 0 ? "both" : "type";
+      case "fat": return (m?.usualFatX10 ?? 0) > 0 ? "both" : "type";
+      case "vehicle": case "truck": return long(ctx.vehicles.length);
+      case "driver": case "worker": return long(ctx.staff.length);
+      case "member": return long(ctx.members?.length ?? 0);
+      case "job": return long(jobs.length);
+      case "which": return long(ctx.openTrips?.length ?? 0);
+      default: return "pick";
+    }
+  }
   const missText = (why: Miss, s: StepId) => (why === "many" ? S.missMany : why === "needsCustomer" ? S.missCredit : (s === "customer" || s === "who") && why === "unknown" ? S.missName : s === "category" && why === "unknown" ? S.missCategory : s === "job" && why === "unknown" ? S.missJob : S.miss);
   const done = stepsOf(flowRef.current, answers, plan).filter((s) => isAnswered(s, answers) && s !== fixing);
   const missing = routing ? "" : flow === "trip" && w.vehicles.length === 0 ? S.noVehicle : flow === "close" && !trips.some((x) => x.open) && phase !== "done" ? S.noOpenTrip : flow === "workpay" && jobs.length === 0 && phase !== "done" ? S.noJobs : (flow === "staff" || flow === "attend") && w.staff.length === 0 ? S.noStaff : flow === "milk" && dairy.members.length === 0 ? S.noMembers : "";
-  const again = () => void speak(routing ? spokenTalkAny(packId === "transport", packId === "dairy", packId === "freelance") : phase === "all" ? allOf(answers) : phase === "confirm" && pending ? spokenTalkHeard(manySpoken(pending, answers)) : step ? askOf(step, answers) : { hi: "", en: "" });
+  const again = () => void speak(routing ? spokenTalkAny(packId === "transport", packId === "dairy", packId === "freelance") : phase === "all" ? allOf(answers) : step ? (miss ? spokenTalkMiss(step, miss.why) : askOf(step, answers)) : { hi: "", en: "" });
 
-  /* The mic, the words, and "next": the same under every question. */
-  const answerBox = (
-    <div className="grid gap-3">
-      {mic ? <button type="button" onClick={pressMic} disabled={busy} aria-pressed={listening} data-testid="talk-mic" className={`flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl border px-4 text-base font-medium disabled:opacity-60 ${listening ? "border-primary bg-primary text-black" : "border-primary/60 bg-primary/10"}`}><Mic aria-hidden="true" className={`size-6 ${listening ? "animate-pulse" : ""}`} />{listening ? S.listening : S.tapMic}</button>
-        : <p className="text-sm text-muted">{t("This browser cannot listen. Open the page in Chrome to speak, or type and press below.", "Ye browser sun nahi sakta. Bolne ke liye page Chrome mein kholo, ya neeche likho aur dabao.", "यह ब्राउज़र सुन नहीं सकता। बोलने के लिए पेज क्रोम में खोलें, या नीचे लिखें और दबाएँ।")}</p>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const said = text; hush(); submit(said); }}>
-        <input value={text} onChange={(e) => { if (listening) hush(); setText(e.target.value); }} aria-label={t("Your answer", "Aapka jawab", "आपका जवाब")} placeholder={t("or type the answer", "ya jawab likho", "या जवाब लिखें")} autoComplete="off" maxLength={300} className={field} data-testid="talk-answer" />
-        <button type="submit" disabled={!text.trim() || busy} className={button}>{S.askNext}</button>
-      </form>
-    </div>
-  );
+  const how = step ? howOf(step) : "pick"; const steps = stepsOf(flowRef.current, answers, plan);
+  const answerBox = step && how !== "pick" ? (
+    <form key={step} className="flex gap-2" onSubmit={(e) => { e.preventDefault(); hush(); submit(text); }}>
+      <input value={text} onChange={(e) => { hush(); setText(e.target.value); }} aria-label={S.label[step]} placeholder={S.answer} inputMode={NUMBER.has(step) ? "decimal" : "text"} autoFocus={how === "type"} autoComplete="off" maxLength={300} className={field} data-testid="talk-answer" />
+      <button type="submit" disabled={!text.trim() || busy} className={how === "type" ? primary : button}>{S.askNext}</button>
+    </form>
+  ) : null;
   return (
     <div className="grid gap-4" data-testid="talk">
       <div className="flex flex-wrap gap-2">
         {canSay() ? <button type="button" aria-pressed={voice} className={chipOf(voice)} onClick={() => { const on = !voice; voiceRef.current = on; setVoice(on); keep(VOICE, on ? "on" : "off"); if (!on) quiet(); }}><span className="flex items-center gap-2">{voice ? <Volume2 aria-hidden="true" className="size-4" /> : <VolumeX aria-hidden="true" className="size-4" />}{voice ? S.voiceOn : S.voiceOff}</span></button> : null}
-        {mic ? (["hi-IN", "en-IN"] as const).map((l) => <button key={l} type="button" aria-pressed={tongue === l} className={chipOf(tongue === l)} onClick={() => { tongueRef.current = l; setTongue(l); keep(TONGUE, l); }}>{l === "hi-IN" ? S.tongueHi : S.tongueEn}</button>) : null}
       </div>
       {missing ? <p className="rounded-xl bg-warning/10 px-3 py-2.5 text-sm">{missing}</p> : phase === "done" ? (
         <div className="grid gap-3 rounded-2xl border border-hairline bg-surface p-4"><p role="status" className="text-lg font-medium text-emerald-400">✓ {saved}</p><button type="button" className={`${button} w-fit`} onClick={() => { hush(); begin(false); }}>{S.again}</button></div>
       ) : <>
         <div className="flex items-start justify-between gap-3 rounded-2xl border border-hairline-strong bg-surface p-4">
           <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]" aria-live="polite">
-            <p className="text-lg font-medium" data-testid="talk-asked">{routing ? S.anyQ : phase === "all" ? S.all : phase === "confirm" && pending ? S.heard(manyShown(pending, answers)) : step === "what" && plan.personal ? S.qWhatMine : step ? S.q[step] : ""}</p>
-            {phase === "ask" && step === "driver" && usualDriver(answers, ctx) ? <p className="text-sm text-muted">{usualDriver(answers, ctx)?.name}?</p> : null}
-            {routing ? <p className={`text-sm ${miss ? "text-warning" : "text-muted"}`}>{miss ? S.anyMiss : packId === "freelance" ? S.oneLineWorkHint : S.anyHint}</p> : phase === "all" ? <p className="text-sm text-muted">{S.allHint}</p> : phase === "ask" && miss && step ? <p className="text-sm text-warning">{missText(miss.why, step)}</p> : null}
+            {step ? <p className="text-xs text-primary" data-testid="talk-step">{S.step(steps.indexOf(step) + 1, steps.length)}</p> : null}
+            <p className="text-lg font-medium" data-testid="talk-asked">{routing ? S.anyQ : phase === "all" ? S.all : step === "what" && plan.personal ? S.qWhatMine : step === "who" && plan.personal ? S.qWhoMine : step ? S.q[step] : ""}</p>
+            {routing ? <p className="text-sm text-muted">{S.anyHint}</p> : phase === "all" ? <p className="text-sm text-muted">{S.allHint}</p> : !step ? null : miss ? <p className="text-sm text-warning">{missText(miss.why, step)}</p> : <p className="text-sm text-muted" data-testid="talk-do">{S.do[how]}</p>}
           </div>
-          {voice ? <button type="button" onClick={again} aria-label={t("Say it again", "Phir se bolo", "फिर से बोलें")} className="grid size-11 shrink-0 place-items-center rounded-full border border-hairline-strong"><Volume2 aria-hidden="true" className="size-4 text-primary" /></button> : null}
+          {voice ? <button type="button" onClick={again} aria-label={t("Hear it again", "Phir se suno", "फिर से सुनें")} className="grid size-11 shrink-0 place-items-center rounded-full border border-hairline-strong"><Volume2 aria-hidden="true" className="size-4 text-primary" /></button> : null}
         </div>
         {phase === "all" ? <ol className="rounded-2xl border border-hairline px-4">{done.map((s, i) => <li key={s} className="flex items-center gap-3 border-t border-hairline py-2.5 text-sm first:border-0"><span className="text-primary">{i + 1}</span><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{shown(s, answers)}<span className="block text-xs text-muted">{S.label[s]}</span></span><button type="button" disabled={busy} className={chipOf(false)} onClick={() => change(s)}>{S.askChange}</button></li>)}</ol> : null}
         {phase === "all" ? <button type="button" disabled={busy} onClick={() => void save()} className={`${primary} min-h-14 w-full text-base`} data-testid="talk-save">{busy ? "..." : S.save}</button> : null}
-        {phase === "confirm" && pending && step ? <div className="grid grid-cols-2 gap-3"><button type="button" className={`${primary} min-h-12`} onClick={() => { hush(); accept(pending); }}>{S.yes}</button><button type="button" className={`${button} min-h-12`} onClick={() => { hush(); ask(step, answers); }}>{S.no}</button></div> : null}
         {msg ? <p role="alert" className="text-sm text-warning">{msg}</p> : null}
         {answerBox}
-        {routing ? <div className={row}>{([["work", S.anyWork, () => route("work"), packId === "freelance"], ["workpay", S.anyWorkPay, () => route("workpay"), jobs.length > 0], ["money-out", S.side.out, () => route("money", { side: "out" }, true), true], ["money-in", S.side.in, () => route("money", { side: "in" }, true), true], ["khata", S.anyKhata, () => route("khata"), true], ["trip", S.anyTrip, () => route("trip"), packId === "transport" && w.vehicles.length > 0],
+        {routing ? <div className={row}>{([["work", S.anyWork, () => route("work"), packId === "freelance"], ["workpay", S.anyWorkPay, () => route("workpay"), jobs.length > 0], ["money-out", S.side.out, () => route("money", { side: "out" }), true], ["money-in", S.side.in, () => route("money", { side: "in" }), true], ["khata", S.anyKhata, () => route("khata"), true], ["trip", S.anyTrip, () => route("trip"), packId === "transport" && w.vehicles.length > 0],
           ["staff", S.anyStaff, () => route("staff"), business && w.staff.length > 0], ["milk", S.anyMilk, () => route("milk"), dairy.members.length > 0], ["close", S.anyClose, () => route("close"), packId === "transport" && trips.some((x) => x.open)], ["attend", S.anyAttend, () => route("attend"), business && w.staff.length > 0]] as Array<[string, string, () => void, boolean]>)
           .filter((x) => x[3]).map(([k, label, go]) => <button key={k} type="button" className={chipOf(false)} onClick={go}>{label}</button>)}</div> : phase === "ask" && step ? choices(step) : null}
         {phase !== "all" && done.length > 0 ? <ul className="rounded-2xl border border-hairline px-4">{done.map((s) => <li key={s} className="flex items-center gap-3 border-t border-hairline py-2 text-sm first:border-0"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="text-xs text-muted">{S.label[s]}: </span>{shown(s, answers)}</span><button type="button" className="min-h-10 px-2 text-xs text-primary" onClick={() => change(s)}>{S.askChange}</button></li>)}</ul> : null}

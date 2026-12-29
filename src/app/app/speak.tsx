@@ -1,16 +1,15 @@
 "use client";
 
 /**
- * Say it, or type it as you would say it (S129): a whole trip, a day's costs,
- * who paid and who was paid, in one go. The page's own mic writes the words
- * (S149), or they are typed. For one thing asked at a time, see talk.tsx. The page shows what it
+ * Type it as you would say it (S129): a whole trip, a day's costs, who paid
+ * and who was paid, in one go. For one step at a time, see talk.tsx. The page shows what it
  * understood, a line each, asks "which one?" wherever two people or two
  * vehicles fit, and writes nothing until it is pressed.
  *
  * The reading is the app's (lib/app/core/fleetSpeak): rules that run here in
  * the browser. No model, and what is typed is sent nowhere to be understood.
  */
-import { Mic } from "lucide-react";
+import { Volume2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { tripProblem } from "@/lib/app/business";
@@ -27,7 +26,7 @@ import { dayWord, word } from "@/lib/app/words";
 import { button, primary } from "./details";
 import { field } from "./entry";
 import { ListenButton } from "./listen";
-import { HearInto, Talk } from "./talk";
+import { Talk } from "./talk";
 import { createTrip, tripsOf } from "./tripWrite";
 import { chipOf, Sheet, useSay, useWork } from "./work";
 
@@ -116,7 +115,7 @@ export function SpeakPanel() {
     }
     if (item.kind === "trip") {
       const input = tripInputOf(item, account); const p = tripProblem(input);
-      if (p) return word(w.lang, ({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]);
+      if (p) return word(w.lang, ({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", his: "pHis", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]);
       return createTrip(w, input, item.ids.trip, item.amountPaise, (plans) => send(plans, item));
     }
     if (item.kind === "staff") {
@@ -187,7 +186,7 @@ export function SpeakPanel() {
       case "trip": return [
         `${t("New trip", "Nayi trip", "नई ट्रिप")}: ${item.from} → ${item.to}`,
         [vehicle, item.driverId ? `${t("Driver", "Driver", "ड्राइवर")} ${staffName(item.driverId)}` : ""].filter(Boolean).join(" · "),
-        item.amountPaise <= 0 ? t("Freight not said; add it later on the trip.", "Bhada nahi bola; baad mein trip par jod lena.", "भाड़ा नहीं बोला; बाद में ट्रिप पर जोड़ लें।")
+        item.amountPaise <= 0 ? t("Freight not written; add it later on the trip.", "Bhada nahi likha; baad mein trip par jod lena.", "भाड़ा नहीं लिखा; बाद में ट्रिप पर जोड़ लें।")
           : item.mode === "credit" && item.party ? t(`Freight ${rs}, on udhaar to ${who}`, `Bhada ${rs}, ${who} par udhaar`, `भाड़ा ${rs}, ${who} पर उधार`)
             : item.mode === "received" ? t(`Freight ${rs}, received (${way(item)})`, `Bhada ${rs}, mil gaya (${way(item)})`, `भाड़ा ${rs}, मिल गया (${way(item)})`)
               : t(`Freight ${rs}, to be written later`, `Bhada ${rs}, baad mein likha jayega`, `भाड़ा ${rs}, बाद में लिखा जाएगा`),
@@ -209,7 +208,7 @@ export function SpeakPanel() {
     const one = (x: (typeof open)[number], v: "hi" | "en") => {
       const a = spokenRupees(x.amountPaise, v); const who = x.party?.name ?? "";
       const digits = isFleetLine(x) && x.vehicleId ? numberOf(x.vehicleId).replace(/\D/g, "").slice(-4).split("").join(" ") : "";
-      if (isFleetLine(x) && x.kind === "trip") return v === "hi" ? `${digits ? `गाड़ी ${digits} की ` : ""}नई ट्रिप, ${x.from} से ${x.to}, ${x.amountPaise > 0 ? `भाड़ा ${a}` : "भाड़ा नहीं बोला"}` : `new trip${digits ? ` of vehicle ${digits}` : ""}, ${x.from} to ${x.to}, ${x.amountPaise > 0 ? `freight ${a}` : "freight not said"}`;
+      if (isFleetLine(x) && x.kind === "trip") return v === "hi" ? `${digits ? `गाड़ी ${digits} की ` : ""}नई ट्रिप, ${x.from} से ${x.to}, ${x.amountPaise > 0 ? `भाड़ा ${a}` : "भाड़ा नहीं लिखा"}` : `new trip${digits ? ` of vehicle ${digits}` : ""}, ${x.from} to ${x.to}, ${x.amountPaise > 0 ? `freight ${a}` : "freight not written"}`;
       if (isFleetLine(x) && x.kind === "staff") return v === "hi" ? `${who} ${x.action === "returned" ? "ने" : "को"} ${a}` : `${a} ${x.action === "returned" ? "from" : "to"} ${who}`;
       const out = x.kind === "cost" || x.kind === "expense" || x.kind === "supplierPaid" || x.kind === "udhaarGiven";
       return v === "hi" ? `${who ? `${who}, ` : ""}${a} ${out ? "गए" : "आए"}` : `${who ? `${who}, ` : ""}${a} ${out ? "out" : "in"}`;
@@ -227,12 +226,11 @@ export function SpeakPanel() {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">{packId === "transport"
-        ? t("Write the whole trip in one go: the last four digits of the vehicle, from where to where, the freight, then each cost. Press the mic and say it, or type. Nothing is saved until you press Save.", "Poori trip ek saath likho: gaadi ke aakhri 4 number, kahan se kahan, bhada, phir har kharcha. Mic dabakar bol do, ya likho. Save dabane tak kuch save nahi hota.", "पूरी ट्रिप एक साथ लिखें: गाड़ी के आख़िरी 4 नंबर, कहाँ से कहाँ, भाड़ा, फिर हर खर्च। माइक दबाकर बोल दें, या लिखें। सेव दबाने तक कुछ सेव नहीं होता।")
-        : t("Write it as you would say it: the amount, and what it was for or whose it is. Press the mic and say it, or type. Nothing is saved until you press Save.", "Jaise bolte ho waise likho: rakam, aur kis cheez ki ya kiski. Mic dabakar bol do, ya likho. Save dabane tak kuch save nahi hota.", "जैसे बोलते हैं वैसे लिखें: रकम, और किस चीज़ की या किसकी। माइक दबाकर बोल दें, या लिखें। सेव दबाने तक कुछ सेव नहीं होता।")}</p>
+        ? t("Write the whole trip in one go: the last four digits of the vehicle, from where to where, the freight, then each cost. Nothing is saved until you press Save.", "Poori trip ek saath likho: gaadi ke aakhri 4 number, kahan se kahan, bhada, phir har kharcha. Save dabane tak kuch save nahi hota.", "पूरी ट्रिप एक साथ लिखें: गाड़ी के आख़िरी 4 नंबर, कहाँ से कहाँ, भाड़ा, फिर हर खर्च। सेव दबाने तक कुछ सेव नहीं होता।")
+        : t("Write it as you would say it: the amount, and what it was for or whose it is. Nothing is saved until you press Save.", "Jaise bolte ho waise likho: rakam, aur kis cheez ki ya kiski. Save dabane tak kuch save nahi hota.", "जैसे बोलते हैं वैसे लिखें: रकम, और किस चीज़ की या किसकी। सेव दबाने तक कुछ सेव नहीं होता।")}</p>
       <textarea value={said} onChange={(e) => { setSaid(e.target.value); setMsg(null); }} rows={3} maxLength={1000} placeholder={example} aria-label={t("What happened", "Kya hua", "क्या हुआ")} className={`${field} min-h-24 py-3`} data-testid="speak-text" />
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={understand} disabled={said.trim() === "" || busy} className={`${primary} min-h-12 px-6`} data-testid="speak-understand">{t("Understand", "Samjho", "समझें")}</button>
-        <HearInto lang={w.lang} text={said} onText={(x) => { setSaid(x.slice(0, 1000)); setMsg(null); }} />
         {pending.length > 0 ? <ListenButton what={heard} lang={w.lang} /> : null}
       </div>
       {items.map((item) => {
@@ -293,12 +291,12 @@ export function SpeakPanel() {
 export function SpeakEntry({ trip = false }: { trip?: boolean }) {
   const w = useWork(); const t = useSay(); const [open, setOpen] = useState<"" | "talk" | "line">("");
   const business = isBusiness(w.profile); const fleet = w.profile.packId === "transport";
-  const talk = trip ? t("Make a trip by talking", "Baat karke trip banao", "बात करके ट्रिप बनाएँ") : t("Write by talking", "Bolkar likho", "बोलकर लिखें"); const line = t("Write in one line", "Ek line mein likho", "एक लाइन में लिखें");
+  const talk = trip ? t("Make a trip step by step", "Step by step trip banao", "एक-एक करके ट्रिप बनाएँ") : t("Write step by step", "Step by step likho", "एक-एक करके लिखें"); const line = t("Write in one line", "Ek line mein likho", "एक लाइन में लिखें");
   return <>
     <div className={`grid gap-3 ${business ? "sm:grid-cols-[3fr_2fr]" : ""}`}>
       <button type="button" onClick={() => setOpen("talk")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-primary/50 bg-primary/10 px-4 py-3 text-left" data-testid="talk-open">
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-black"><Mic className="size-5" /></span>
-        <span className="grid min-w-0"><span className="font-medium">{talk}</span><span className="text-sm text-muted">{t("AQVIK asks one thing at a time; just answer", "AQVIK ek-ek karke poochega, aap bas jawab do", "AQVIK एक-एक करके पूछेगा, आप बस जवाब दें")}</span></span>
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-black"><Volume2 className="size-5" /></span>
+        <span className="grid min-w-0"><span className="font-medium">{talk}</span><span className="text-sm text-muted">{t("AQVIK tells you aloud what to fill and what to press", "AQVIK bolkar batayega kya bharna hai, kya dabana hai", "AQVIK बोलकर बताएगा क्या भरना है, क्या दबाना है")}</span></span>
       </button>
       {business ? <button type="button" onClick={() => setOpen("line")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-left" data-testid="speak-open">
         <span className="grid min-w-0"><span className="font-medium">{line}</span><span className="text-sm text-muted">{fleet

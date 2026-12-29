@@ -40,7 +40,8 @@ export function CostsForm({ trip, driver, khalasi, days, date, onDone }: { trip:
     const each = typed(r.perDay); const n = Number((r.days ?? "").trim());
     return each <= 0 ? each : Number.isFinite(n) && n > 0 && n <= 400 ? Math.round(each * n) : -1;
   };
-  const set = (key: string, p: Partial<Row>) => { setMsg(null); setRows((all) => all.map((r) => (r.key === key ? { ...r, ...p } : r))); };
+  // S154: a cost keeps the answer it was written with: "who paid" changed above no longer changes the ones already written.
+  const set = (key: string, p: Partial<Row>) => { setMsg(null); setRows((all) => all.map((r) => { if (r.key !== key) return r; const next = { ...r, ...p }; return next.by === "" && paise(next) > 0 && who !== "" ? { ...next, by: who } : next; })); };
   const name = (r: Row): string => (r.key === "material" ? t("Material bought / loading money", "Maal kharida", "माल ख़रीदा") : r.key === "driver" ? t(`${driver?.name ?? "Driver"}'s daily money`, `${driver?.name ?? "Driver"} ka roz ka kharcha`, `${driver?.name ?? "ड्राइवर"} का रोज़ का ख़र्च`)
     : r.key === "khalasi" ? t(`${khalasi?.name ?? "Khalasi"}'s daily money`, `${khalasi?.name ?? "Khalasi"} ka roz ka kharcha`, `${khalasi?.name ?? "ख़लासी"} का रोज़ का ख़र्च`) : r.own !== undefined ? r.own : categoryLabel(r.category, w.lang));
   const his = (id: string) => id !== "" && (id.startsWith("drv:") || id === pocket?.id);
@@ -100,20 +101,27 @@ export function CostsForm({ trip, driver, khalasi, days, date, onDone }: { trip:
 /** The customer paid for this trip: to the owner, or to the driver on the spot. */
 export function GotForm({ trip, name, tags, duePaise, leftPaise, driver, onDone }: { trip: TripRef; name: string; /** What an income of this trip carries. */ tags: readonly string[]; /** On udhaar still. */ duePaise: number; /** Agreed, and in no entry yet. */ leftPaise: number; driver: StaffRow | null; onDone: () => void }) {
   const w = useWork(); const t = useSay(); const send = useTogether(); const all = duePaise + leftPaise;
+  const mineIs = (id: string) => id !== "" && !id.startsWith("drv:") && !w.accounts.some((a) => a.id === id && a.driverId);
   return <ActionForm onDone={onDone} start={{ amount: String(all / 100), date: w.today }} fields={[
     { k: "amount", label: t("How much (₹)", "Kitna mila (₹)", "कितना मिला (₹)"), type: "money" }, { k: "date", label: t("Date", "Tareekh", "तारीख"), type: "date", max: w.today },
-    { k: "account", label: t("Who got it, and where?", "Kisko mila, kahan aaya?", "किसको मिला, कहाँ आया?"), type: "account", wide: true, drivers: driver ? [driver] : [], hint: driver ? t(`Paid to ${driver.name}? Choose ${driver.name} (driver).`, `${driver.name} ko diya? ${driver.name} (driver) chuno.`, `${driver.name} को दिया? ${driver.name} (driver) चुनें।`) : undefined }]}
+    { k: "account", label: t("Who got it, and where?", "Kisko mila, kahan aaya?", "किसको मिला, कहाँ आया?"), type: "account", wide: true, drivers: driver ? [driver] : [], hint: driver ? t(`Paid to ${driver.name}? Choose ${driver.name} (driver).`, `${driver.name} ko diya? ${driver.name} (driver) chuno.`, `${driver.name} को दिया? ${driver.name} (driver) चुनें।`) : undefined },
+    { k: "his", label: t(`Of this, how much did ${driver?.name ?? ""} get? (₹)`, `Isme se ${driver?.name ?? ""} ko kitna mila? (₹)`, `इसमें से ${driver?.name ?? ""} को कितना मिला? (₹)`), type: "money", optional: true, quiet: true, wide: true, show: (v) => driver !== null && mineIs(v.account ?? ""), hint: t("Leave it empty if all of it came to you.", "Poora aapko mila to khaali chhodo.", "पूरा आपको मिला तो ख़ाली छोड़ें।") }]}
     below={(v) => { const p = rupeesToPaise(v.amount ?? "") ?? 0; return p > all ? (trip.customerId ? <span className="text-warning">{t(`${rs(p - all)} is more than this trip's due. It stays as ${name}'s advance.`, `${rs(p - all)} is trip ke baaki se zyada hai. Wo ${name} ka advance rahega.`, `${rs(p - all)} इस ट्रिप के बाकी से ज़्यादा है। वह ${name} का एडवांस रहेगा।`)}</span> : null) : p > 0 && p < all ? <span>{t("Still to come", "Phir bhi baaki", "फिर भी बाकी")}: {rs(all - p)}</span> : null; }}
     onSave={async (v) => {
       const p = rupeesToPaise(v.amount ?? "") ?? 0; if (p <= 0) return word(w.lang, "pAmount");
       if (!trip.customerId && p > all) return t(`Only ${rs(all)} is due.`, `Sirf ${rs(all)} baaki hai.`, `सिर्फ़ ${rs(all)} बाकी है।`);
+      const his = driver && mineIs(v.account ?? "") && (v.his ?? "").trim() !== "" ? rupeesToPaise(v.his ?? "") ?? -1 : 0; if (his < 0 || his >= p) return word(w.lang, "pHis");
       const account = (v.account ?? "").startsWith("drv:") ? await w.pocket((v.account ?? "").slice(4)) : v.account; if (!account) return word(w.lang, "failed");
-      // What is on udhaar comes down first; freight in no entry yet becomes the trip's income; anything over is the customer's advance.
-      const fresh = Math.min(leftPaise, Math.max(0, p - duePaise)); const khata = p - fresh;
-      const plans: Planned[] = [
-        ...(khata > 0 ? [{ type: "lend_repayment", amount: khata, accountId: account, borrowLendId: trip.customerId, note: tripPayNote(trip.number), tags: ["book:shop", `cust:${trip.customerId}`, `with:${trip.id}`] }] : []),
-        ...(fresh > 0 ? [{ type: "income", amount: fresh, accountId: account, categoryId: categoryId("income", "Trips / Freight"), note: `Freight ${trip.number}`, tags: ["book:shop", ...tags] }] : []),
-      ];
+      const pocket = his > 0 && driver ? await w.pocket(driver.id) : ""; if (pocket === null || (his > 0 && !pocket)) return word(w.lang, "failed");
+      // What is on udhaar comes down first; freight in no entry yet becomes the trip's income; anything over is the customer's advance. S154: across the owner's part, then the driver's.
+      let due = duePaise; let left = leftPaise;
+      const plans: Planned[] = [{ amount: p - his, accountId: account }, { amount: his, accountId: pocket || "" }].filter((h) => h.amount > 0).flatMap((h) => {
+        const fresh = Math.min(left, Math.max(0, h.amount - due)); const khata = h.amount - fresh; due -= Math.min(due, khata); left -= fresh;
+        return [
+          ...(khata > 0 ? [{ type: "lend_repayment", amount: khata, accountId: h.accountId, borrowLendId: trip.customerId, note: tripPayNote(trip.number), tags: ["book:shop", `cust:${trip.customerId}`, `with:${trip.id}`] } as Planned] : []),
+          ...(fresh > 0 ? [{ type: "income", amount: fresh, accountId: h.accountId, categoryId: categoryId("income", "Trips / Freight"), note: `Freight ${trip.number}`, tags: ["book:shop", ...tags] } as Planned] : []),
+        ];
+      });
       return (await send(plans, v.date ?? w.today)) ? null : word(w.lang, "failed");
     }} />;
 }

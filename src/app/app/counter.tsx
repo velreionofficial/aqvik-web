@@ -6,7 +6,7 @@
  * cash counted. The rules, the entries and the files are the app's ("Jaldi
  * bikri" and "Galla"), so a sale made on either side is the same sale.
  */
-import { MessageCircle, Mic, Undo2 } from "lucide-react";
+import { MessageCircle, Volume2, Undo2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import {
@@ -103,7 +103,7 @@ export function CounterPage({ title }: { title: string }) {
 
   return (
     <div className="grid gap-4 lg:gap-5" data-testid="counter">
-      <Heading title={title} action={<button type="button" className={button} onClick={() => setTalking(true)}><Mic aria-hidden="true" className="size-4 text-primary" />{t("Write by talking", "Bolkar likho", "बोलकर लिखें")}</button>} />
+      <Heading title={title} action={<button type="button" className={button} onClick={() => setTalking(true)}><Volume2 aria-hidden="true" className="size-4 text-primary" />{t("Write step by step", "Step by step likho", "एक-एक करके लिखें")}</button>} />
       <Tiles list={[[t("Sold today", "Aaj ki bikri", "आज की बिक्री"), rs(day.totalSales)], [t("Cash", "Cash", "नकद"), rs(day.sales.cash)], ["UPI", rs(day.sales.digital)], [t("On udhaar", "Udhaar par", "उधार पर"), rs(day.udhaarGiven)]]} />
       <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5 [&>*]:min-w-0">
         <Panel>
@@ -134,7 +134,7 @@ export function CounterPage({ title }: { title: string }) {
         </Panel>
         <DayPanel key={w.today} day={day} />
       </div>
-      {talking ? <Sheet title={t("Write by talking", "Bolkar likho", "बोलकर लिखें")} onClose={() => setTalking(false)}><Talk start={null} /></Sheet> : null}
+      {talking ? <Sheet title={t("Write step by step", "Step by step likho", "एक-एक करके लिखें")} onClose={() => setTalking(false)}><Talk start={null} /></Sheet> : null}
     </div>
   );
 }

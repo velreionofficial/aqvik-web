@@ -10,7 +10,7 @@ import { hasPhotos, movePhotos } from "@/lib/app/photos";
 import { onlyDriver } from "@/lib/app/staffTags";
 import { useState } from "react";
 
-import { buildTrip, hiredPart, linePaise, tripProblem, type BillLineInput, type TripInput } from "@/lib/app/business";
+import { buildTrip, hisPaise, hiredPart, linePaise, tripProblem, type BillLineInput, type TripInput } from "@/lib/app/business";
 import { labelMoney, tagsOf } from "@/lib/app/books";
 import { formatRupees, rupeesToPaise } from "@/lib/app/profiles";
 import { dayOf } from "@/lib/app/report";
@@ -60,9 +60,11 @@ export function TripForm({ trip, raw = null, extra, billed = false, vehicles, on
     const typed = name.replace(/\s+/g, " ").trim();
     if (who === NEW_ONE && typed.length < 2) { setMsg(t("Write the customer's name.", "Customer ka naam likho.", "ग्राहक का नाम लिखें।")); return; }
     const draft: TripInput = { ...f, extra: fromRows(own), ...(who === NEW_ONE ? { customerId: "new", customerName: typed } : {}), ...(asksMoney ? {} : { freightMode: "later" as const, advance: "" }) };
+    // The question is not asked when the driver got all of it, or there is no driver.
+    if (!driver || draft.accountId.startsWith("drv:") || w.accounts.some((x) => x.id === draft.accountId && x.driverId)) draft.hisPart = "";
     // A trip being put right may still have no freight.
     const p = tripProblem(trip && now === 0 ? { ...draft, freightMode: "later" } : draft);
-    if (p) { setMsg(k(({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]) + (p === "hireVehicle" ? t(": write it", " likho", " लिखें") : p === "hireAmount" || p === "hireNow" ? ` (${t("truck owner's hire", "gaadi maalik ka kiraya", "गाड़ी मालिक का किराया")})` : "")); return; }
+    if (p) { setMsg(k(({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", his: "pHis", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]) + (p === "hireVehicle" ? t(": write it", " likho", " लिखें") : p === "hireAmount" || p === "hireNow" ? ` (${t("truck owner's hire", "gaadi maalik ka kiraya", "गाड़ी मालिक का किराया")})` : "")); return; }
     if (single && !single.accountId && !draft.customerId) { setMsg(t("Its freight is on udhaar, so it needs a customer.", "Iska bhaada udhaar par hai, isliye customer chahiye.", "इसका भाड़ा उधार पर है, इसलिए ग्राहक चाहिए।")); return; }
     if (trip && !hasAllSince(w, trip.date)) { setMsg(k("inApp")); return; }
     setBusy(true); setMsg(null);
@@ -73,7 +75,7 @@ export function TripForm({ trip, raw = null, extra, billed = false, vehicles, on
         draft.customerId = made; setWho(made); setF((x) => ({ ...x, customerId: made, customerName: typed }));
       }
       // The driver's pocket is opened before anything is written into it.
-      if (draft.driverId && (draft.accountId.startsWith("drv:") || (!trip && (rupeesToPaise(draft.advance) ?? 0) > 0))) {
+      if (draft.driverId && (draft.accountId.startsWith("drv:") || hisPaise(draft) > 0 || (!trip && (rupeesToPaise(draft.advance) ?? 0) > 0))) {
         const made = await w.pocket(draft.accountId.startsWith("drv:") ? draft.accountId.slice(4) : draft.driverId);
         if (!made) { setMsg(k("failed")); return; }
         draft.pocketId = made; if (draft.accountId.startsWith("drv:")) draft.accountId = made;
@@ -131,9 +133,9 @@ export function TripForm({ trip, raw = null, extra, billed = false, vehicles, on
       <div className={`grid grid-cols-2 gap-3 ${trip ? "" : "lg:grid-cols-4"}`}>
         <label className={label}>{t("Trip started on", "Trip kab shuru hui", "ट्रिप कब शुरू हुई")}<input type="date" value={f.date} onChange={(e) => { if (e.target.value) set({ date: e.target.value }); }} className={field} /></label>
         <label className={label}>{t("Finished on (if over)", "Kab khatam hui (ho gayi to)", "कब ख़त्म हुई (हो गई तो)")}<input type="date" value={f.endDate ?? ""} min={f.date} max={w.today} onChange={(e) => set({ endDate: e.target.value })} className={field} /></label>
+        {input("from", k("tFrom"), 60)}{input("to", k("tTo"), 60)}
         <label className={label}>{k("vehicle")}<select value={f.hired ? HIRED : f.vehicleId} onChange={(e) => { if (e.target.value === HIRED) { set({ hired: true, deal: f.deal ?? "hire", vehicleId: "", driverId: "", khalasiId: "", advance: "" }); return; } const d = trip ? "" : onlyDriver(w.staff, e.target.value); set({ hired: false, vehicleId: e.target.value, ...(d ? { driverId: d } : {}) }); }} className={field}><option value="">{k("none")}</option>{f.vehicleId && !vehicles.some((v) => v.id === f.vehicleId) ? <option value={f.vehicleId}>{f.vehicleId}</option> : null}{vehicles.map((v) => <option key={v.id} value={v.id}>{v.number ?? v.id}</option>)}<option value={HIRED}>{t("Somebody else's truck", "Dusre ki gaadi", "दूसरे की गाड़ी")}</option></select></label>
         {f.hired ? <HiredFields f={f} set={set} isNew={!trip} /> : null}
-        {input("from", k("tFrom"), 60)}{input("to", k("tTo"), 60)}
         <label className={`${label} col-span-2`}>{f.hired && f.deal === "commission" ? t("Who gives me the commission?", "Commission kaun dega?", "कमीशन कौन देगा?") : k("customer")}
           <select value={who} onChange={(e) => choose(e.target.value)} className={field}>
             <option value="">{k("chooseCustomer")}</option><option value={NEW_ONE}>{k("newCustomer")}</option><option value={CASH}>{t("Cash sale (no customer)", "Cash sale (bina customer)", "नकद बिक्री (बिना ग्राहक)")}</option>
@@ -149,6 +151,7 @@ export function TripForm({ trip, raw = null, extra, billed = false, vehicles, on
           {who === CASH ? null : <option value="credit">{t("Nothing yet, all on udhaar", "Abhi kuch nahi mila, poora udhaar", "अभी कुछ नहीं मिला, पूरा उधार")}</option>}<option value="received">{t("Full amount received", "Poora paisa mil gaya", "पूरा पैसा मिल गया")}</option>{who === CASH ? null : <option value="part">{t("Part received, rest on udhaar", "Kuch mila, baaki udhaar", "कुछ मिला, बाकी उधार")}</option>}{canSplit ? null : <option value="later">{k("fLater")}</option>}</select></label> : null}
         {asksMoney && f.freightMode === "part" ? <label className={label}>{t("Received now (₹)", "Abhi kitna mila (₹)", "अभी कितना मिला (₹)")}<input value={f.got ?? ""} onChange={(e) => set({ got: e.target.value })} inputMode="decimal" className={field} />{(rupeesToPaise(f.got ?? "") ?? 0) > 0 && now > (rupeesToPaise(f.got ?? "") ?? 0) ? <span className="text-xs text-warning">{t("Left on udhaar", "Udhaar rahega", "उधार रहेगा")}: {formatRupees(now - (rupeesToPaise(f.got ?? "") ?? 0))}</span> : null}</label> : null}
         {takesMoney ? <label className={`${label} content-start`}>{t("Who got it, and where?", "Kisko mila, kahan aaya?", "किसको मिला, कहाँ आया?")}<select value={f.accountId} onChange={(e) => set({ accountId: e.target.value })} className={field}><option value="">{k("chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts.filter((a) => !a.driverId || a.driverId === f.driverId || a.id === f.accountId)} drivers={driver ? [driver] : []} /></select>{!driver && !f.hired ? <span className="text-xs">{t("Paid to the driver? Choose the driver below first.", "Driver ko mila? Pehle neeche driver chuno.", "ड्राइवर को मिला? पहले नीचे ड्राइवर चुनें।")}</span> : null}</label> : null}
+        {takesMoney && driver && f.accountId !== "" && !f.accountId.startsWith("drv:") && !w.accounts.some((x) => x.id === f.accountId && x.driverId) ? <label className={`${label} content-start`}>{t(`Of this, how much did ${driver.name} get? (₹)`, `Isme se ${driver.name} ko kitna mila? (₹)`, `इसमें से ${driver.name} को कितना मिला? (₹)`)}<input value={f.hisPart ?? ""} onChange={(e) => set({ hisPart: e.target.value })} inputMode="decimal" className={field} /><span className="text-xs">{t("Leave it empty if all of it came to you.", "Poora aapko mila to khaali chhodo.", "पूरा आपको मिला तो ख़ाली छोड़ें।")}</span></label> : null}
         {input("rst", k("rst"), 20)}{input("challan", k("challanNo"), 20)}
         {f.hired ? null : <label className={label}>{k("driver")}<select value={f.driverId} onChange={(e) => set(e.target.value ? { driverId: e.target.value } : { driverId: "", advance: "", ...(f.accountId.startsWith("drv:") || w.accounts.some((a) => a.id === f.accountId && a.driverId) ? { accountId: only } : {}) })} className={field}><option value="">{k("none")}</option>{f.driverId && !drivers.some((d) => d.id === f.driverId) ? <option value={f.driverId}>{w.people.find((p) => p.id === f.driverId)?.name ?? "-"}</option> : null}{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         {!f.hired && (helpers.length > 0 || f.khalasiId) ? <label className={label}>{t("Helper (khalasi)", "Khalasi", "ख़लासी")}<select value={f.khalasiId ?? ""} onChange={(e) => set({ khalasiId: e.target.value })} className={field}><option value="">{k("none")}</option>{f.khalasiId && !helpers.some((d) => d.id === f.khalasiId) ? <option value={f.khalasiId}>{w.people.find((p) => p.id === f.khalasiId)?.name ?? "-"}</option> : null}{helpers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label> : null}

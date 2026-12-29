@@ -83,3 +83,15 @@ test("S116: part of the freight in hand: all of it is their due, what they gave 
   const { entries } = buildTrip(part, 3, truck, "x");
   assert.deepEqual(entries.map((e) => [e.type, e.amount, e.accountId, e.tags.includes("trip:x")]), [["lend", 6122500, undefined, true], ["lend_repayment", 5000000, "cash", false]]);
 });
+
+test("freight paid in two hands: some to the owner's account, some to the driver's pocket (S154)", () => {
+  const both: TripInput = { ...base, freight: "30000", freightMode: "received", accountId: "sbi", driverId: "d1", hisPart: "12000", pocketId: "pock" };
+  assert.equal(tripProblem(both), null);
+  assert.deepEqual(buildTrip(both, 1, truck, "tx").entries.map((e) => [e.type, e.amount, e.accountId]), [["income", 1800000, "sbi"], ["income", 1200000, "pock"]]);
+  const part: TripInput = { ...both, freightMode: "part", got: "25000" };
+  assert.deepEqual(buildTrip(part, 1, truck, "tx").entries.map((e) => [e.type, e.amount, e.accountId ?? ""]), [["lend", 3000000, ""], ["lend_repayment", 1300000, "sbi"], ["lend_repayment", 1200000, "pock"]]);
+  assert.equal(tripProblem({ ...both, hisPart: "30000" }), "his");
+  assert.equal(tripProblem({ ...both, hisPart: "x" }), "his");
+  assert.equal(tripProblem({ ...both, driverId: "" }), "advanceNeedsDriver");
+  assert.equal(buildTrip({ ...both, freightMode: "credit" }, 1, truck, "tx").entries.length, 1);
+});

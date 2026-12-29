@@ -486,6 +486,43 @@ export function readAnswer(step: StepId, text: string, a: Answers, ctx: TalkCtx)
     }
 }
 
+/** Does every word typed begin a word of this name? "ram y" is Ram Yadav; "Ram Kumar" is not. */
+const isWrittenAs = (typed: string, name: string): boolean => { const parts = name.toLowerCase().split(/\s+/); return typed.toLowerCase().split(" ").every((w) => parts.some((x) => x.startsWith(w))); };
+
+/**
+ * S153: the answer is typed now, so a name is taken as it was written. The
+ * reader for speech drops words like "naya" and "gaadi" as noise, and takes a
+ * name that sounds alike as the same person; for typed words both are wrong.
+ * A person who only sounds alike is offered, never taken.
+ */
+export function readTyped(step: StepId, text: string, a: Answers, ctx: TalkCtx): Read {
+    const tidy = text.trim().replace(/\s+/g, " ").slice(0, 60); const named = /\p{L}/u.test(tidy);
+    const heard = readAnswer(step, text, a, ctx);
+    switch (step) {
+        case "title": return tidy ? { ok: true, patch: { title: tidy } } : heard;
+        case "mname": {
+            const same = (ctx.members ?? []).filter((m) => m.name.toLowerCase() === tidy.toLowerCase());
+            return same.length > 0 ? { ok: false, why: "many", ids: same.map((m) => m.id) } : named ? { ok: true, patch: { mname: tidy } } : { ok: false, why: "unknown" };
+        }
+        case "from": case "to": return heard.ok && heard.patch.from && heard.patch.to ? heard : named ? { ok: true, patch: { [step]: tidy } } : { ok: false, why: "unknown" };
+        case "customer": case "who": case "client": {
+            if (!named) { return { ok: false, why: "unknown" }; }
+            const as = (x: Party): Read => ({ ok: true, patch: step === "who" ? { who: x } : step === "client" ? { client: { id: x.id, name: x.name } } : { customer: x } });
+            const exact = ctx.customers.filter((c) => c.name.trim().toLowerCase() === tidy.toLowerCase());
+            if (exact.length === 1) { return as(exact[0]); }
+            if (heard.ok && (heard.patch.customer === null || (step === "client" && heard.patch.client?.name === ""))) { return heard; }
+            const fits = ctx.customers.filter((c) => isWrittenAs(tidy, c.name));
+            if (fits.length === 1) { return as(fits[0]); }
+            if (fits.length > 1) { return { ok: false, why: "many", people: fits.slice(0, 12) }; }
+            if (step === "client") { return { ok: true, patch: { client: { id: "", name: tidy } } }; }
+            const alike = heard.ok ? heard.patch.who ?? heard.patch.customer : undefined;
+            return { ok: false, why: "unknown", name: tidy, ...(alike ? { people: [alike] } : !heard.ok && heard.people ? { people: heard.people } : {}) };
+        }
+        case "category": return !heard.ok && heard.why === "unknown" && named ? { ...heard, name: tidy.slice(0, 30) } : heard;
+        default: return heard;
+    }
+}
+
 /**
  * A shift's milk as said: "2 litre", "dedh", "adha litre", "500 ml", "paav", or "roz jitna" for the usual.
  * In ml (grams for milk that is weighed). Null when no quantity was said.
