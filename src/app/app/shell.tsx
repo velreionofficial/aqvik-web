@@ -8,7 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   BadgeIndianRupee, BookOpenCheck, Boxes, BriefcaseBusiness, Building2, CalendarCheck, CalendarDays, Calculator, ChartColumn, ClipboardList, Handshake, House, Landmark, LogOut,
-  Menu, Milk, NotebookPen, PawPrint, Plus, ReceiptText, RefreshCw, Route, ShoppingCart, Sprout, Truck, Users, Warehouse, Wrench, X, type LucideIcon,
+  Menu, Milk, NotebookPen, PawPrint, Plus, ReceiptText, RefreshCw, Route, ShoppingCart, Sprout, Store, Truck, Users, Warehouse, Wrench, X, type LucideIcon,
 } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
@@ -17,7 +17,7 @@ import type { Tab } from "@/lib/app/tabs";
 import { LANGS, tabWord, word, type Lang, type WordKey } from "@/lib/app/words";
 
 const ICON: Record<Tab, LucideIcon> = {
-  Overview: House, "Client work": BriefcaseBusiness, "Job cards": Wrench, Milk, Herd: PawPrint, Fees: BadgeIndianRupee, Crops: Sprout, Bookings: CalendarDays, Pattis: Handshake, Sites: Building2, Entries: NotebookPen, Customers: Users,
+  Overview: House, Counter: Store, "Client work": BriefcaseBusiness, "Job cards": Wrench, Milk, Herd: PawPrint, Fees: BadgeIndianRupee, Crops: Sprout, Bookings: CalendarDays, Pattis: Handshake, Sites: Building2, Entries: NotebookPen, Customers: Users,
   Accounts: Landmark, Stock: Boxes, Trips: Route, Bills: ReceiptText, Vehicles: Truck, Purchases: ShoppingCart, Godowns: Warehouse, Attendance: CalendarCheck, Report: ChartColumn, Calculators: Calculator, Business: ClipboardList,
 };
 const BOOKS: readonly Tab[] = ["Accounts", "Purchases", "Stock", "Godowns", "Vehicles", "Attendance", "Report"];

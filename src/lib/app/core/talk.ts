@@ -9,14 +9,17 @@ import { dayIn } from "./dayIn.ts";
 import { understandFleet, UNIT_WORDS, type FleetStaff, type FleetVehicle, type FreightMode } from "./fleetSpeak.ts";
 import { amountIn, normaliseSpeech, partyMatches, soundKey, UDHAAR, UPI, type Party, type PayWay } from "./speak.ts";
 
-export type Flow = "trip" | "khata" | "money" | "staff" | "milk" | "close" | "attend" | "milkbill" | "newmember";
+export type Flow = "trip" | "khata" | "money" | "staff" | "milk" | "close" | "attend" | "milkbill" | "newmember" | "work" | "workpay";
 export type StepId = "day" | "vehicle" | "from" | "to" | "customer" | "load" | "freight" | "mode" | "driver" | "who" | "what" | "amount" | "way" | "side" | "category" | "truck"
     | "worker" | "pay" | "member" | "litres" | "fat" | "shift"
-    /* S135 */ | "kind" | "which" | "mark" | "mname" | "deals" | "morning" | "evening" | "rate";
+    /* S135 */ | "kind" | "which" | "mark" | "mname" | "deals" | "morning" | "evening" | "rate"
+    /* S151: a freelancer's job, and money that came for one */ | "client" | "title" | "due" | "job";
 export type AttendMark = "P" | "A" | "H";
 export type Deals = "sell" | "buy";
 /** A trip still running, as the conversation needs it. */
 export interface OpenTrip { id: string; number: string; vehicleId: string; from: string; to: string; date: string }
+/** S151: a freelancer's job still waiting for money. */
+export interface OpenJob { id: string; title: string; client: string; leftPaise: number }
 export type StaffPayKind = "advance" | "salary" | "bhatta" | "returned";
 export type MilkShift = "morning" | "evening";
 /** S134: somebody on the milk round, as the conversation needs them. Quantities in ml (grams when weighed). */
@@ -43,6 +46,8 @@ export interface Answers {
     worker?: Party; pay?: StaffPayKind; member?: Party; ml?: number; fatX10?: number; shift?: MilkShift;
     /** S135: which of two milks (true = the second); the trip to finish; attendance; a new person on the milk round. */
     second?: boolean; tripId?: string; mark?: AttendMark; mname?: string; deals?: Deals; morningMl?: number; eveningMl?: number; ratePaise?: number;
+    /** S151: whose job it is (no id: a name not on the list yet; no name: not said), what it was, the day it is to be paid by ("" for none), and the job money came for. */
+    client?: Party; title?: string; due?: string; jobId?: string;
 }
 export interface TalkCtx {
     today: string; vehicles: readonly FleetVehicle[]; staff: readonly FleetStaff[]; customers: readonly Party[];
@@ -58,6 +63,8 @@ export interface TalkCtx {
     members?: readonly MilkMember[];
     /** S135: the trips still running (a truck owner only). */
     openTrips?: readonly OpenTrip[];
+    /** S151: the jobs waiting for money (a freelancer only, and then a list even when empty). */
+    jobs?: readonly OpenJob[];
 }
 /** What decides which questions are asked. `fixedWho`: opened from a customer's page. `side`: opened as money in or out. `askTruck`: a truck owner's cost is asked which vehicle it is of. */
 export interface TalkPlan { fixedWho?: boolean; side?: Side; askTruck?: boolean; /** A person's own book: money can also be taken from somebody and given back. */ personal?: boolean; /** The milk member chosen is paid by fat. */ byFat?: boolean; /** The milk member chosen gives two milks. */ twoMilks?: boolean }
@@ -68,6 +75,8 @@ export function stepsOf(flow: Flow, a: Answers, plan: TalkPlan = {}): StepId[] {
     if (flow === "staff") { return ["worker", "pay", "amount", ...(a.pay && a.pay !== "returned" ? ["way" as const] : []), "day"]; }
     if (flow === "milk") { return ["member", ...(plan.twoMilks ? ["kind" as const] : []), "litres", ...(plan.byFat ? ["fat" as const] : []), "shift", "day"]; }
     if (flow === "close") { return ["which", "day"]; }
+    if (flow === "work") { return ["client", "title", "amount", "due"]; }
+    if (flow === "workpay") { return ["job", "amount", "way", "day"]; }
     if (flow === "attend") { return ["worker", "mark", "day"]; }
     if (flow === "milkbill") { return ["member"]; }
     if (flow === "newmember") { return ["mname", "deals", "morning", "evening", "rate"]; }
@@ -82,6 +91,7 @@ const KEY: Readonly<Record<StepId, keyof Answers>> = {
     who: "who", what: "what", amount: "amountPaise", way: "way", side: "side", category: "category", truck: "truckId",
     worker: "worker", pay: "pay", member: "member", litres: "ml", fat: "fatX10", shift: "shift",
     kind: "second", which: "tripId", mark: "mark", mname: "mname", deals: "deals", morning: "morningMl", evening: "eveningMl", rate: "ratePaise",
+    client: "client", title: "title", due: "due", job: "jobId",
 };
 export const isAnswered = (step: StepId, a: Answers): boolean => a[KEY[step]] !== undefined;
 /** The first question still open, or null when everything was said. */
@@ -97,6 +107,8 @@ export function without(step: StepId, a: Answers): Answers {
     if (step === "what") { delete next.way; }
     if (step === "day") { delete next.time; }
     if (step === "pay") { delete next.way; }
+    /* Another job has another amount left. */
+    if (step === "job") { delete next.amountPaise; }
     /* Another person's milk has its own usual quantity and its own fat. */
     if (step === "member") { delete next.ml; delete next.fatX10; delete next.second; }
     if (step === "kind") { delete next.ml; delete next.fatX10; }
@@ -164,6 +176,37 @@ export function yesNo(text: string): "yes" | "no" | null {
     return words.every((w) => YES.includes(w) || w === "hai" || w === "h" || w === "है") ? "yes" : null;
 }
 const isNone = (words: readonly string[]) => words.length <= 4 && any(words, NONE);
+
+/* S151: words of a freelancer's work. */
+const WORK_WORDS = ["kaam", "kam", "project", "job", "gig", "work", "client", "काम", "प्रोजेक्ट", "क्लाइंट"];
+/** Which job is meant, by its client's name and what it was. */
+function readJob(words: readonly string[], jobs: readonly OpenJob[]): Read {
+    if (jobs.length === 0) { return { ok: false, why: "unknown" }; }
+    const keys = new Set(words.filter((w) => !GRAMMAR.has(w) && !WORK_WORDS.includes(w) && !/^\d/.test(w)).map(soundKey).filter((k) => k.length >= 2));
+    const scored = jobs.map((j) => ({ j, hit: new Set(wordsOf(`${j.client} ${j.title}`).map(soundKey).filter((k) => keys.has(k))).size }));
+    const top = Math.max(0, ...scored.map((x) => x.hit));
+    const best = top > 0 ? scored.filter((x) => x.hit === top).map((x) => x.j) : [];
+    if (best.length === 1) { return { ok: true, patch: { jobId: best[0].id } }; }
+    return best.length > 1 ? { ok: false, why: "many", ids: best.map((j) => j.id) } : { ok: false, why: "unknown", ids: jobs.map((j) => j.id) };
+}
+/** The day money is promised for: "15 din", "agle hafte", "ek mahine", "10 tareekh", "kal". "" when none was agreed. */
+function readDue(words: readonly string[], today: string): string | null {
+    const ahead = (days: number) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const digit = words.find((w) => /^\d{1,3}$/.test(w));
+    const counted = digit ? null : amountIn(words);
+    const n = digit ? Number(digit) : counted ? Math.round(counted.paise / 100) : 0;
+    if (any(words, ["din", "dino", "days", "day", "दिन", "दिनों"])) { return n > 0 && n <= 365 ? ahead(n) : null; }
+    if (any(words, ["hafta", "hafte", "hafton", "week", "weeks", "हफ्ता", "हफ्ते", "हफ़्ते"])) { return ahead(7 * Math.min(52, n || 1)); }
+    if (any(words, ["mahina", "mahine", "month", "months", "महीना", "महीने"])) { return ahead(30 * Math.min(12, n || 1)); }
+    if (any(words, ["aaj", "today", "आज"])) { return today; }
+    if (any(words, ["kal", "tomorrow", "कल"])) { return ahead(1); }
+    if (any(words, ["parso", "parson", "परसों"])) { return ahead(2); }
+    if (n >= 1 && n <= 31) {
+        /* A bare date is the next one of that number. */
+        for (let i = 0; i < 62; i += 1) { const day = ahead(i); if (Number(day.slice(8)) === n) { return day; } }
+    }
+    return isNone(words) || any(words, LATER) ? "" : null;
+}
 
 /* ---------------- reading one answer ---------------- */
 
@@ -421,6 +464,20 @@ export function readAnswer(step: StepId, text: string, a: Answers, ctx: TalkCtx)
             return ml !== null ? { ok: true, patch: step === "morning" ? { morningMl: ml } : { eveningMl: ml } } : { ok: false, why: "unknown" };
         }
         case "rate": { const rate = amountIn(words); return rate && rate.paise <= 100000 ? { ok: true, patch: { ratePaise: rate.paise } } : { ok: false, why: "unknown" }; }
+        case "job": return readJob(words, ctx.jobs ?? []);
+        case "client": {
+            if (isNone(words)) { return { ok: true, patch: { client: { id: "", name: "" } } }; }
+            const p = readPerson(words.filter((w) => !WORK_WORDS.includes(w)), ctx.customers);
+            if (p.one) { return { ok: true, patch: { client: { id: p.one.id, name: p.one.name } } }; }
+            if (p.many) { return { ok: false, why: "many", people: p.many }; }
+            /* A client heard for the first time is taken by the name said; it is said back before anything is written. */
+            return p.name ? { ok: true, patch: { client: { id: "", name: p.name } } } : { ok: false, why: "empty" };
+        }
+        case "title": {
+            const name = words.filter((w) => !GRAMMAR.has(w)).slice(0, 8).join(" ");
+            return name ? { ok: true, patch: { title: name.charAt(0).toUpperCase() + name.slice(1) } } : { ok: false, why: "empty" };
+        }
+        case "due": { const due = readDue(words, ctx.today); return due === null ? { ok: false, why: "unknown" } : { ok: true, patch: { due } }; }
         case "way": {
             if (any(words, UPI)) { return { ok: true, patch: { way: "upi" } }; }
             return any(words, CASH) ? { ok: true, patch: { way: "cash" } } : { ok: false, why: "unknown" };
@@ -513,7 +570,7 @@ export function alsoSaid(flow: Flow, step: StepId, text: string, a: Answers, ctx
     const ALLOWED: Readonly<Partial<Record<StepId, readonly StepId[]>>> = {
         side: ["amount", "day", "category", "way"], amount: ["day", "category", "way"], category: ["way", "day"],
         who: ["what", "amount", "way", "day"], what: ["amount", "way", "day"],
-        worker: flow === "attend" ? ["mark", "day"] : ["pay", "amount", "way", "day"], pay: ["amount", "way", "day"], member: flow === "milk" ? ["shift", "day"] : [], which: ["day"], mark: ["day"], mname: ["deals"],
+        worker: flow === "attend" ? ["mark", "day"] : ["pay", "amount", "way", "day"], pay: ["amount", "way", "day"], member: flow === "milk" ? ["shift", "day"] : [], which: ["day"], mark: ["day"], mname: ["deals"], job: ["amount", "way", "day"], client: ["amount"],
     };
     const may = (s: StepId) => (ALLOWED[step] ?? []).includes(s) && open(s);
     /* The day and its time come out first, so "27 tareekh ko 500" is 500 rupees on the 27th. */
@@ -563,6 +620,23 @@ export function flowOf(text: string, ctx: TalkCtx, canTrip: boolean): { flow: Fl
         return { flow: "milkbill", said: who.length === 1 ? { member: { id: who[0].id, name: who[0].name } } : {} };
     }
     if (ctx.members !== undefined && any(words, NEW_WORDS) && any(words, ["grahak", "customer", "kisan", "farmer", "member", "ग्राहक", "किसान"])) { return { flow: "newmember", said: {} }; }
+    /* S151: a freelancer's own words. Money that came from a client with a job open is that job's, never a second income beside it. */
+    if (ctx.jobs !== undefined) {
+        const came = any(words, IN_WORDS) || any(words, ["diya", "diye", "bheja", "bheje", "payment", "दिया", "दिए", "भेजा", "भेजे", "पेमेंट"]);
+        const cost = any(words, ["kharch", "kharcha", "kharche", "kharida", "expense", "spent", "खर्च", "खर्चा", "ख़र्च", "खरीदा", "ko", "को"]);
+        const which = !cost ? readJob(words, ctx.jobs) : null;
+        if (came && !cost && !any(words, UDHAAR) && which && (which.ok || which.why === "many")) {
+            const said: Partial<Answers> = which.ok ? which.patch : {};
+            return { flow: "workpay", said: { ...said, ...alsoSaid("workpay", "job", text, said, ctx) } };
+        }
+        if (any(words, WORK_WORDS) && !came && !cost) {
+            const about = words.filter((w) => !WORK_WORDS.includes(w) && !NEW_WORDS.includes(w) && !["likho", "likhna", "hai", "karo", "लिखो", "लिखना"].includes(w));
+            const people = partyMatches(about.filter((w) => !FILLER.has(w) && !/^\d/.test(w)), ctx.customers);
+            const said: Partial<Answers> = people.length === 1 ? { client: { id: people[0].id, name: people[0].name } } : {};
+            const fee = amountIn(about);
+            return { flow: "work", said: { ...said, ...(fee ? { amountPaise: fee.paise } : {}) } };
+        }
+    }
     const trip = canTrip && (any(words, ["trip", "ट्रिप"]) || understandFleet(text, ctx.today, { canTrip: true, vehicles: ctx.vehicles, trips: [], staff: ctx.staff }, { customers: ctx.customers, suppliers: [] }, {}, dayIn).some((l) => "kind" in l && l.kind === "trip"));
     if (trip) { return { flow: "trip", said: alsoSaid("trip", "day", text, {}, ctx) }; }
     const names = words.filter((w) => !FILLER.has(w) && !/^\d/.test(w));
@@ -614,6 +688,7 @@ const NAMED: Readonly<Record<StepId, readonly string[]>> = {
     what: ["entry"], amount: ["rakam", "amount", "rupaye", "paisa", "रकम", "रुपये", "पैसा"], way: ["cash", "online", "nakad", "upi", "नकद", "ऑनलाइन"], side: ["aaya", "gaya", "आया", "गया"],
     category: ["category", "cheez", "naam", "कैटेगरी", "चीज़", "चीज"],
     kind: ["gaay", "bhains", "गाय", "भैंस"], which: ["trip", "gaadi", "ट्रिप", "गाड़ी"], mark: ["hazri", "haziri", "हाज़िरी"], mname: ["naam", "नाम"], deals: ["bechte", "kharidte"], morning: ["subah", "सुबह"], evening: ["shaam", "शाम"], rate: ["rate", "bhav", "bhaav", "रेट", "भाव"],
+    client: ["client", "naam", "क्लाइंट", "नाम"], title: ["kaam", "काम"], due: ["tareekh", "tarikh", "date", "तारीख"], job: ["kaam", "client", "काम"],
     worker: ["naam", "staff", "driver", "नाम", "ड्राइवर"], pay: ["advance", "salary", "bhatta"], member: ["naam", "नाम"], litres: ["doodh", "litre", "matra", "दूध", "लीटर", "मात्रा"], fat: ["fat", "फैट"], shift: ["subah", "shaam", "सुबह", "शाम"],
 };
 const WRONG = [...NO, "badlo", "badal", "badalna", "change", "sahi karo", "theek karo", "बदलो", "बदल", "बदलना"];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ALL_TABS, calculatorsFor, tabsFor, withGodowns } from "./tabs.ts";
+import { ALL_TABS, calculatorsFor, tabsFor, withGodowns, withOwn } from "./tabs.ts";
 
 test("S51: each kind of profile gets its own tabs", () => {
   assert.deepEqual(tabsFor("student"), ["Overview", "Entries", "Customers", "Accounts", "Report", "Calculators"]);
@@ -59,4 +59,12 @@ test("S96: a business with a godown gets a Godowns tab beside its stock; nobody 
   // Never twice, and every tab any profile can get is a known one.
   assert.equal(withGodowns(kirana, true).filter((t) => t === "Godowns").length, 1);
   for (const t of kirana) assert.ok((ALL_TABS as readonly string[]).includes(t));
+});
+
+test("S152: a kirana has its counter and no trucks, but nothing it once wrote goes out of sight", () => {
+  const tabs = tabsFor("kirana");
+  assert.deepEqual(tabs, ["Overview", "Counter", "Entries", "Customers", "Purchases", "Stock", "Attendance", "Accounts", "Report", "Calculators", "Business"]);
+  assert.deepEqual(withOwn(tabs, "kirana", {}), tabs);
+  assert.deepEqual(withOwn(tabs, "kirana", { Vehicles: true, Trips: true, Bills: false }).slice(3, 7), ["Customers", "Trips", "Vehicles", "Purchases"]);
+  assert.deepEqual(withOwn(tabsFor("dairy"), "dairy", { Trips: true }), tabsFor("dairy"));
 });

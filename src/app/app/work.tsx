@@ -22,7 +22,7 @@ export type PartyKind = "customer" | "supplier" | "person";
 export interface StaffRow { id: string; name: string; phone: string; role: string; vehicleId: string; salary: string; cashId: string; since: string; past: Array<{ until: string; salary: string }> }
 export interface Work {
   lang: Lang; profile: Profile; today: string; /** Every account; a driver's pocket carries whose it is. */ accounts: ReadonlyArray<{ id: string; name: string; type?: string; institutionName?: string; currentBalance: number; driverId?: string }>; people: readonly OParty[]; staff: readonly StaffRow[]; staffIds: ReadonlySet<string>; vehicles: ReadonlyArray<{ id: string; number: string }>;
-  entries: readonly WEntry[]; partial: boolean; businessName: string;
+  entries: readonly WEntry[]; /** S152: these, and home money too: all that can move the shop's till, and the kind of every account it touched. */ tillEntries: readonly WEntry[]; tillTypes: ReadonlyMap<string, string>; partial: boolean; businessName: string;
   file: (name: string) => unknown;
   /** Changes one of the business's files on the server's newest copy; false when refused. */
   change: (name: string, next: (file: unknown) => unknown) => Promise<boolean>;

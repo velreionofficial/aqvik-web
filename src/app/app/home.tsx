@@ -170,7 +170,7 @@ export interface HomeProps {
   file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; /** Straight to that page's new form. */ onMake: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void; /** The first steps of a new business; null when they are done. */ setup: ReactNode;
 }
 /** The pages where something can be made on the website, as buttons on Home. */
-const MAKE: ReadonlyArray<[Tab, WordKey]> = [["Trips", "newTrip"], ["Bills", "makeBill"], ["Job cards", "newJob"], ["Client work", "newWork"], ["Sites", "markHazri"], ["Attendance", "markHazri"]];
+const MAKE: ReadonlyArray<[Tab, WordKey]> = [["Counter", "newSale"], ["Trips", "newTrip"], ["Bills", "makeBill"], ["Job cards", "newJob"], ["Client work", "newWork"], ["Sites", "markHazri"], ["Attendance", "markHazri"]];
 
 const TONE: Record<Need["tone"], [LucideIcon, string]> = { bad: [CircleAlert, "text-red-400"], warn: [TriangleAlert, "text-warning"], good: [CircleCheck, "text-emerald-400"], plain: [Info, "text-muted"] };
 

@@ -6,7 +6,7 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Herd", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Accounts", "Trips", "Bills", "Vehicles", "Purchases", "Stock", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Counter", "Client work", "Job cards", "Milk", "Herd", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Accounts", "Trips", "Bills", "Vehicles", "Purchases", "Stock", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 /** S111: accounts have a page in every profile, and wherever purchases are kept there is stock to see. */
@@ -39,8 +39,17 @@ function ownTabs(packId: PackId): Tab[] {
   if (packId === "medical" || packId === "garment" || packId === "dhaba" || packId === "wholesale" || packId === "hardware") return ["Overview", "Entries", "Customers", "Bills", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   // S102: a cart or stall: no bills, vehicles or stock pages to walk past.
   if (packId === "thela") return ["Overview", "Entries", "Customers", "Report", "Calculators", "Business"];
+  // S152: a kirana sells at a counter; it has no trucks. (Trips, vehicles and supply bills it once wrote stay in sight: withOwn.)
+  if (packId === "kirana") return ["Overview", "Counter", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "transport") return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Attendance", "Report", "Calculators", "Business"];
   return ["Overview", "Entries", "Customers", "Trips", "Bills", "Vehicles", "Purchases", "Attendance", "Report", "Calculators", "Business"];
+}
+
+/** S152: pages a kirana no longer starts with, shown when it has records there: nothing it wrote may go out of sight. */
+export function withOwn(tabs: readonly Tab[], packId: PackId, has: Readonly<Partial<Record<Tab, boolean>>>): Tab[] {
+  if (packId !== "kirana") return [...tabs];
+  const more = (["Trips", "Bills", "Vehicles"] as const).filter((t) => has[t] && !tabs.includes(t)); const at = tabs.indexOf("Customers") + 1;
+  return [...tabs.slice(0, at), ...more, ...tabs.slice(at)];
 }
 
 /**

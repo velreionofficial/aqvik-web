@@ -15,7 +15,7 @@ import {
   profileName, rupeesToPaise, tagsFor, type Profile, type PackId } from "@/lib/app/profiles";
 import { dayOf, lastMonths, monthName } from "@/lib/app/report";
 import { billsOf, businessOf, records, rows as safeRows, text, textMap, type SafeBill } from "@/lib/app/safe";
-import { ALL_TABS, tabsFor, withGodowns, type Tab } from "@/lib/app/tabs";
+import { ALL_TABS, tabsFor, withGodowns, withOwn, type Tab } from "@/lib/app/tabs";
 import type { EntryEvent } from "@/lib/app/overview";
 import { bookHtml, tagsOf } from "@/lib/app/books";
 import { addOwnCategory, learnCategories, newCategory, type Flow } from "@/lib/app/categories";
@@ -60,6 +60,9 @@ import { GaveInline, gaveItems, LoadAmount, LoadHire, OwnersDue, TripPicker } fr
 import { gaveId, hireAfter, hireTrip, tripsOnKhata, type Hire } from "@/lib/app/core/supplyHelp";
 import { khataRows } from "@/lib/app/customerBook";
 import { useSay } from "./work";
+import { ClientWorkPage } from "./clientWork";
+import { CounterPage } from "./counter";
+import { toPaise } from "@/lib/app/work";
 import { PurchasesPage, StockPage } from "./stock";
 import { hasAllSince, Sheet, useWork, WorkContext, type PartyKind, type StaffRow, type Work } from "./work";
 import { balanceOf, deliverProblem, isLate, jobCounts, jobProblem, orderJobs, planAdvance, planDelivery, readJobsFile, withJobChange, withNewJob, type Job, type JobDraft, type JobEvent, type PayMode } from "@/lib/app/jobs";
@@ -74,10 +77,6 @@ import { stateLabel } from "@/lib/gst/states";
 import { cropLine, parseCrops } from "@/lib/app/crops";
 import { parsePosition, position, stockValue, type Position } from "@/lib/app/position";
 import { bookingMoney, datesText as bookingDates, parseBookings, statusText as bookingStatus } from "@/lib/app/bookings";
-import {
-  billedPaise, clientTotals, expectedReceipt, orderWork, paidProblem, planPaidIncome, readWorkFile, taxYearLabel, TDS_RATES, toPaise,
-  withNewWork, withWorkPaid, workProblem, workSummary, type WorkDraft, type WorkItem,
-} from "@/lib/app/work";
 
 type Doc = { profileId: string; name: string; rev: number; updatedAt: string; body: unknown };
 type Account = { id: string; name: string; type?: string; institutionName?: string; currentBalance: number; isActive?: boolean };
@@ -261,11 +260,10 @@ export function Dashboard() {
   const partiesHere = !multi ? parties : parties.filter((p) => partyInProfile(p.id, partyMap, active, ids, partyUse(p, entries, active))).map((p) => ({ ...p, netPaise: netInProfile(p, active) }));
   const myParties = partiesHere.filter((p) => p.partyType !== "supplier");
   const business = businessOf(doc(folder, "business.json")?.body);
-  const tabs = withGodowns(tabsFor(active.packId), hasGodowns(doc(folder, "godowns.json")?.body));
+  const tabs = withGodowns(withOwn(tabsFor(active.packId), active.packId, { Trips: fileList(doc(folder, "trips.json")?.body, "trips").length > 0, Bills: fileList(doc(folder, "supply-bills.json")?.body, "bills").length > 0, Vehicles: Array.isArray(doc(folder, "vehicles.json")?.body) && (doc(folder, "vehicles.json")?.body as unknown[]).length > 0 }), hasGodowns(doc(folder, "godowns.json")?.body));
   const folderDocs = useMemo(() => docs.filter((x) => x.profileId === folder), [docs, folder]);
   // A tab the open profile does not have (switching from Transport to Personal on Trips) shows Overview.
   const shown: Tab = tabs.includes(tab) ? tab : "Overview";
-  const workDoc = doc(folder, "client-work.json");
 
   async function logout() {
     await fetch("/api/app/logout", { method: "POST" });
@@ -429,7 +427,7 @@ export function Dashboard() {
   const work: Work = {
     call: callApi,
     addOnce, addCategory, pocket, book: bookOf, photos: photoApi, tripBook, business: { name: ownName, address: business.address ?? "", phone: business.phone ?? "" },
-    lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff, staffIds, vehicles, entries: myEntries, partial, businessName: ownName,
+    lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff, staffIds, vehicles, entries: myEntries, tillEntries: entries.filter((e) => !multi || !(e.tags ?? []).toString().split(",").includes("book:shop") || inProfile(e.tags ?? null, active)), tillTypes: new Map(accounts.map((a) => [a.id, a.type ?? ""])), partial, businessName: ownName,
     file: (name) => doc(folder, name)?.body, change: writeFile, push, addParty: addPerson, write: setWriting, reload: () => void load(), open, print: openPrint,
     add: async (p, day = today) => {
       // The same thing sent again after a lost answer carries the same id, so it is one entry and not two.
@@ -563,7 +561,7 @@ export function Dashboard() {
       ) : shown === "Vehicles" ? (
         <VehiclesPage key={active.id} crew={crewFor} lang={lang} title={title} vehicles={vehicles} entries={myEntries} trips={trips} today={today} onOpen={(id) => open("vehicle", id)} onSave={saveVehicle} monthly={(id) => ({ who: runningFor(contracts, id)?.customerName ?? "", left: contracts.filter((x) => x.vehicleId === id).reduce((n, x) => n + dueRentsOf(x, billedMonths(contractRows(myEntries), x.id), today).filter((d) => hasAllSince(work, `${d.month}-01`)).length, 0) })} />
       ) : shown === "Accounts" ? <AccountsPage key={active.id} title={title} api={accountApi} />
-        : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Herd" ? <HerdPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
+        : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Herd" ? <HerdPage key={active.id} title={title} /> : shown === "Counter" ? <CounterPage key={active.id} title={title} /> : shown === "Client work" ? <ClientWorkPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
         : shown === "Bookings" ? <BookingsPage key={active.id} title={title} /> : shown === "Pattis" ? <PattisPage key={active.id} title={title} /> : shown === "Sites" ? <SitesPage key={active.id} title={title} />
         : shown === "Purchases" ? <PurchasesPage key={active.id} title={title} /> : shown === "Stock" ? <StockPage key={active.id} title={title} /> : shown === "Report" ? null : <Heading title={title} />}
 
@@ -595,10 +593,6 @@ export function Dashboard() {
           </ul>}
         </Panel>
         </div>
-      ) : null}
-
-      {shown === "Client work" ? (
-        <ClientWork profile={active} folder={folder} file={workDoc?.body} rev={workDoc?.rev ?? 0} clients={myParties} accounts={myAccounts} onDone={load} />
       ) : null}
 
       {shown === "Job cards" ? (
@@ -834,143 +828,6 @@ const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-
-/* ---- S51: a freelancer's client work, the same file and rules as the app ---- */
-function ClientWork({ profile, folder, file, rev, clients, accounts, onDone }: {
-  profile: Profile; folder: string; file: unknown; rev: number; clients: Party[]; accounts: Account[]; onDone: () => void;
-}) {
-  const today = localToday();
-  const items = readWorkFile(file).items;
-  const summary = workSummary(items, today);
-  const byClient = clientTotals(items).filter((c) => c.clientName !== "");
-  const [draft, setDraft] = useState<WorkDraft>({ date: today, clientId: "", clientName: "", title: "", amount: "", tdsRate: 0, dueDate: "" });
-  const [paying, setPaying] = useState<WorkItem | null>(null);
-  const [received, setReceived] = useState("");
-  const [paidOn, setPaidOn] = useState(today);
-  const [accountId, setAccountId] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const PROBLEM = { title: "Write what the work was.", amount: "Enter the fee in rupees.", tds: "TDS must be between 0 and 30%.", due: "The due date must be on or after the billing date." };
-  const PAID = { received: "Enter the amount that reached your account.", tooMuch: "That is more than the fee billed.", account: "Choose the account the money came into." };
-
-  async function add() {
-    const problem = workProblem(draft);
-    if (problem) { setMsg(PROBLEM[problem]); return; }
-    setBusy(true); setMsg(null);
-    try {
-      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      const now = new Date().toISOString();
-      const saved = await saveFresh(folder, "client-work.json", file, rev, (f) => withNewWork(f, draft, id, now));
-      if (saved) { setDraft({ ...draft, title: "", amount: "", dueDate: "" }); setMsg(`Saved as ${saved.number}. It reaches the phone on its next sync.`); onDone(); }
-      else setMsg("Could not save.");
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-
-  async function markPaid() {
-    if (!paying) return;
-    const problem = paidProblem(paying, received, accountId);
-    if (problem) { setMsg(PAID[problem]); return; }
-    const paise = toPaise(received) ?? 0;
-    setBusy(true); setMsg(null);
-    try {
-      const plan = planPaidIncome(paying, paise, accountId);
-      // The money first: the job only says "paid" once the entry is in.
-      const res = await api("financial-events", { method: "POST", body: {
-        type: "income", amount: paise, accountId, note: plan.note,
-        occurredAt: new Date(`${paidOn}T12:00:00`).toISOString(), tags: [...(tagsFor(profile) ?? []), ...plan.tags],
-      } });
-      if (res.status >= 300) { setMsg("Could not save the payment."); return; }
-      const now = new Date().toISOString();
-      const saved = await saveFresh(folder, "client-work.json", file, rev, (f) => ({ next: withWorkPaid(f, paying.id, paise, paidOn, now) ?? f, result: true }));
-      setMsg(saved ? "Payment saved." : "The money is saved, but the job could not be marked paid. Refresh and mark it again.");
-      setPaying(null); onDone();
-    } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; else setMsg("No connection."); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <div className="grid gap-6 [&>*]:min-w-0">
-      <Card title={`Tax year ${taxYearLabel(summary.taxYear)}`}>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label="Still to come" value={formatRupees(summary.pendingPaise)} />
-          <Stat label="Reached your accounts" value={formatRupees(summary.receivedPaise)} />
-          <Stat label="TDS cut by clients" value={formatRupees(summary.tdsPaise)} />
-        </div>
-        <p className="mt-3 text-sm">Total receipts (before TDS): <b>{formatRupees(summary.grossPaise)}</b> · Income at 50% (presumptive): <b>{formatRupees(summary.presumptivePaise)}</b></p>
-        <p className="mt-1 text-xs text-muted">Professionals can show 50% of receipts as income on the return. Check with your CA if it suits you. TDS cut is claimed back against your tax.</p>
-        {summary.limit !== "ok" ? <p className="mt-2 text-sm text-amber-400">{summary.limit === "over" ? "Receipts are above 75 lakh: the 50% scheme no longer applies. Talk to your CA." : "Receipts are near or above 50 lakh: the 50% scheme needs at most 5% of receipts in cash (then up to 75 lakh)."}</p> : null}
-      </Card>
-
-      {paying ? (
-        <Card title={`Money received: ${paying.title}`}>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <input value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" placeholder="Amount received (₹)" className={input} />
-            <input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={input} />
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
-              <option value="">Received in...</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </div>
-          <p className="mt-2 text-xs text-muted">Expected after TDS: {formatRupees(expectedReceipt(paying))}</p>
-          <div className="mt-3 flex gap-2">
-            <button disabled={busy} onClick={() => void markPaid()} className="rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save payment</button>
-            <button onClick={() => setPaying(null)} className="rounded-xl border border-hairline px-4 py-2">Cancel</button>
-          </div>
-        </Card>
-      ) : null}
-
-      <Card title="Add work">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <select value={draft.clientId} onChange={(e) => { const c = clients.find((x) => x.id === e.target.value); setDraft({ ...draft, clientId: c?.id ?? "", clientName: c?.name ?? "" }); }} className={input}>
-            <option value="">Client: type a name</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          {draft.clientId === "" ? <input value={draft.clientName} onChange={(e) => setDraft({ ...draft, clientName: e.target.value })} placeholder="Client name (optional)" maxLength={60} className={input} /> : <span />}
-          <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="What work (logo, website...)" maxLength={80} className={input} />
-          <input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="Fee (₹)" inputMode="decimal" className={input} />
-          <label className="grid gap-1 text-xs text-muted">Billed on<input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} className={input} /></label>
-          <label className="grid gap-1 text-xs text-muted">Payment due (optional)<input type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} className={input} /></label>
-          <select value={draft.tdsRate} onChange={(e) => setDraft({ ...draft, tdsRate: Number(e.target.value) })} className={input}>
-            {TDS_RATES.map((r) => <option key={r} value={r}>{r === 0 ? "No TDS" : `Client cuts ${r}% TDS`}</option>)}
-          </select>
-        </div>
-        <p className="mt-2 text-xs text-muted">Professional or technical fees: usually 10%. Contract work: 1% or 2%. No money is added until you mark it paid.</p>
-        <button disabled={busy} onClick={() => void add()} className="mt-3 rounded-xl bg-primary px-4 py-2 font-medium text-black disabled:opacity-60">Save work</button>
-        {msg ? <p className="mt-2 text-sm text-muted">{msg}</p> : null}
-      </Card>
-
-      {byClient.length > 1 ? (
-        <Card title="By client">
-          <table className="w-full text-sm"><tbody>
-            {byClient.map((c) => <tr key={`${c.clientId}|${c.clientName}`} className="border-t border-hairline"><td className="py-2">{c.clientName}</td><td className="text-muted">{c.jobs === 1 ? "1 job" : `${c.jobs} jobs`}</td>
-              <td className="text-right">{c.pendingPaise > 0 ? <span className="text-amber-400">{formatRupees(c.pendingPaise)} pending</span> : formatRupees(c.billedPaise)}</td></tr>)}
-          </tbody></table>
-        </Card>
-      ) : null}
-
-      <Card title={`Jobs (${items.length})`}>
-        {items.length === 0 ? <p className="text-sm text-muted">No client work yet. Jobs added in the app appear after the phone syncs.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead className="text-left text-muted"><tr><th className="py-2 pr-3">Job</th><th className="pr-3">Client</th><th className="pr-3">Billed</th><th className="pr-3">Status</th><th /></tr></thead>
-            <tbody>
-              {orderWork(items).map((w) => {
-                const overdue = w.status === "pending" && w.dueDate !== "" && w.dueDate < today;
-                return (
-                  <tr key={w.id} className="border-t border-hairline">
-                    <td className="py-2 pr-3">{w.number} {w.title}</td><td className="pr-3">{w.clientName}</td><td className="pr-3">{formatRupees(billedPaise(w))}</td>
-                    <td className={`pr-3 ${w.status === "paid" ? "text-emerald-400" : overdue ? "text-red-400" : "text-amber-400"}`}>
-                      {w.status === "paid" ? `Paid ${w.paidOn ?? ""}${w.tdsPaise ? ` · TDS ${formatRupees(w.tdsPaise)}` : ""}` : overdue ? `Overdue (${w.dueDate})` : w.dueDate ? `Due ${w.dueDate}` : "Pending"}
-                    </td>
-                    <td className="text-right">{w.status === "pending" ? <button className="text-primary" onClick={() => { setPaying(w); setReceived(String(expectedReceipt(w) / 100)); setPaidOn(today); }}>Mark paid</button> : null}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table></div>
-        )}
-      </Card>
-    </div>
-  );
-}
 
 /* ---- S51: the open profile's month and the last six, printable ---- */
 

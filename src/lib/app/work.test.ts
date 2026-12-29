@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { expectedReceipt, planPaidIncome, readWorkFile, withNewWork, withWorkPaid, workSummary, type WorkItem } from "./work.ts";
+import { expectedReceipt, leftOf, planPaidIncome, readWorkFile, withNewWork, withoutWork, withPaid, withPaymentGone, withWorkEdited, workSummary } from "./work.ts";
 import { biggestSpends, dayOf, lastMonths, monthOf, monthTrend } from "./report.ts";
 
 const draft = { date: "2026-12-01", clientId: "c1", clientName: "Acme", title: "Logo", amount: "10,000", tdsRate: 10, dueDate: "" };
 
 test("S51: client work on the website follows the app: numbers, TDS, paid", () => {
-  const first = withNewWork({ nextSeq: 3, items: [] }, draft, "w1", "now");
-  assert.equal(first.result.number, "W-0003");
-  assert.equal(first.result.amount, "10000");
-  assert.equal(first.next.nextSeq, 4);
-  assert.equal(expectedReceipt(first.result), 900000);
-  const paid = withWorkPaid(first.next, "w1", 900000, "2026-12-10", "later")!;
-  const job = paid.items[0]!;
-  assert.deepEqual([job.status, job.tdsPaise, job.receivedPaise], ["paid", 100000, 900000]);
-  assert.equal(withWorkPaid(paid, "w1", 1, "2026-12-11", "x"), null);
+  const file = withNewWork({ nextSeq: 3, items: [] }, draft, "w1", "now"); const job = file.items[0]!;
+  assert.deepEqual([job.number, job.amount, file.nextSeq, expectedReceipt(job)], ["W-0003", "10000", 4, 900000]);
+  assert.equal(withNewWork(file, draft, "w1", "now").items.length, 1, "the same job sent twice is one job");
+  const pay = { id: "p1", on: "2026-12-10", receivedPaise: 450000, rest: "later" as const, eventId: "p1" };
+  const part = withPaid(file, "w1", pay, "later");
+  assert.deepEqual([part.items[0]!.status, leftOf(part.items[0]!).netPaise], ["pending", 450000]);
+  assert.deepEqual(withPaid(part, "w1", pay, "again"), part, "the same payment sent twice is one payment");
+  assert.equal(withoutWork(part, "w1").items.length, 1, "a job with money on it stays"); assert.equal(withoutWork(file, "w1").items.length, 0);
+  const paid = withPaid(part, "w1", { ...pay, id: "p2", eventId: "p2" }, "later"); const done = paid.items[0]!;
+  assert.deepEqual([done.status, done.tdsPaise, done.receivedPaise], ["paid", 100000, 900000]);
   const s = workSummary(paid.items, "2026-12-20");
   assert.deepEqual([s.grossPaise, s.tdsPaise, s.presumptivePaise], [1000000, 100000, 500000]);
-  assert.deepEqual(planPaidIncome(first.result as WorkItem, 900000, "acc").tags, ["cust:c1", "work:w1"]);
+  assert.equal(withPaymentGone(paid, "w1", "p2", "x").items[0]!.status, "pending");
+  assert.equal(withWorkEdited(part, "w1", { ...draft, amount: "4000" }, "x").items[0]!.amount, "10000", "never below what has come");
+  assert.deepEqual(planPaidIncome(job, 900000, "acc").tags, ["cust:c1", "work:w1"]);
   assert.deepEqual(readWorkFile(null), { nextSeq: 1, items: [] });
 });
 

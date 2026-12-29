@@ -27,6 +27,7 @@ import { speakOptionsFor, type Party } from "@/lib/app/core/speak";
 import { spokenDay, spokenPlate, spokenTalkAll, spokenTalkAny, spokenTalkAnyMiss, spokenTalkAsk, spokenTalkHeard, spokenTalkMany, spokenTalkMiss, spokenTalkSaved, spokenTalkValue } from "@/lib/app/core/spokenTalk";
 import { alsoSaid, flowOf, isAnswered, khataActionOf, nextStep, probeOf, readAnswer, stepsIn, stepsOf, tripLineOf, usualDriver, whichStep, without, yesNo, type Answers, type Flow, type Miss, type Read, type StepId, type TalkCtx, type TalkPlan } from "@/lib/app/core/talk";
 import { formatRupees, isBusiness, type PackId } from "@/lib/app/profiles";
+import { leftOf, planPaidIncome, readWorkFile, withNewWork, withPaid, WORK_CATEGORY, type WorkItem } from "@/lib/app/work";
 import { accountFor, fleetPlans, plainPlan, staffPlans, tripInputOf, type LineTrip } from "@/lib/app/speakPlans";
 import type { Spoken } from "@/lib/app/spoken";
 import { TALK_WORDS } from "@/lib/app/talkWords";
@@ -87,6 +88,9 @@ export function Talk({ start: opened }: { start: Flow | null }) {
   /* ---- what is on the books ---- */
   const trips = useMemo(() => tripsOf(w), [w]);
   const customers = useMemo<Party[]>(() => { const list = w.people.filter((p) => !w.staffIds.has(p.id) && (!business || p.partyType !== "supplier")).map((p) => ({ id: p.id, name: p.name })); return [...list, ...added.filter((a) => !list.some((p) => p.id === a.id))]; }, [w, business, added]);
+  /* S151: a freelancer's jobs. */
+  const work = useMemo<WorkItem[]>(() => (packId === "freelance" ? readWorkFile(w.file("client-work.json")).items : []), [w, packId]);
+  const jobs = useMemo(() => work.filter((i) => i.status === "pending"), [work]);
   const dairy = useMemo(() => {
     const f = (packId === "dairy" ? w.file("dairy-members.json") : null) as { members?: unknown; bills?: unknown } | null;
     return { members: (Array.isArray(f?.members) ? (f.members as DairyMember[]) : []).filter((m) => m && typeof m.partyId === "string" && typeof m.name === "string" && m.active), bills: Array.isArray(f?.bills) ? (f.bills as DairyBill[]) : [] };
@@ -113,6 +117,7 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       members: packId === "dairy" ? dairy.members.map((m) => ({ id: m.partyId, name: m.name, byFat: m.pricing === "fat", kg: m.unit === "kg", usualMorning: m.morningMl, usualEvening: m.eveningMl, usualFatX10: m.usualFatX10,
         ...(m.second && !m.second.off ? { two: { first: m.milk ?? "cow", usualMorning: m.second.morningMl, usualEvening: m.second.eveningMl, usualFatX10: m.second.usualFatX10 } } : {}) })) : undefined,
       openTrips: trips.filter((x) => x.open).map((x) => ({ id: x.id, number: x.number, vehicleId: x.vehicleId, from: x.from, to: x.to, date: x.date })),
+      jobs: packId === "freelance" ? jobs.map((j) => ({ id: j.id, title: j.title, client: j.clientName, leftPaise: leftOf(j).netPaise })) : undefined,
       /* An everyday word ("chai", "diesel", "bijli") is the category the one-line reader would have put it under. */
       guess: (side, said) => {
         const sentence = probeOf(side, said);
@@ -121,7 +126,7 @@ export function Talk({ start: opened }: { start: Flow | null }) {
         return !name || name === "Other Expense" || name === "Other Income" || (business && name === (options.defaultExpense ?? "Shop expenses")) ? undefined : name;
       },
     };
-  }, [w, business, customers, offered, known, packId, dairy.members, trips, options]);
+  }, [w, business, customers, offered, known, packId, dairy.members, trips, options, jobs]);
 
   const step: StepId | null = !routing && (phase === "ask" || phase === "confirm") ? fixing ?? nextStep(flowRef.current, answers, plan) : null;
   const numberOf = (id: string) => w.vehicles.find((v) => v.id === id)?.number ?? id; const staffName = (id: string) => w.staff.find((s) => s.id === id)?.name ?? "";
@@ -167,6 +172,10 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       case "mode": return a.mode ? `${S.mode[a.mode]}${a.mode === "received" ? ` · ${a.way === "upi" ? S.qsUpi : S.gallaCash}` : ""}` : "";
       case "driver": return a.driverId ? staffName(a.driverId) : S.noDriver;
       case "what": return a.what ? S.what[a.what] : "";
+      case "client": return a.client?.name || S.noClient;
+      case "title": return a.title ?? "";
+      case "due": return a.due ? dayWord(w.lang, a.due) : S.noDue;
+      case "job": { const j = work.find((x) => x.id === a.jobId); return j ? [j.clientName, j.title, S.jobLeft(formatRupees(leftOf(j).netPaise))].filter(Boolean).join(" · ") : ""; }
       case "worker": return a.worker?.name ?? "";
       case "kind": { const first = memberOf(a.member?.id ?? answers.member?.id)?.milk ?? "cow"; return a.second === undefined ? "" : S.kind[a.second ? (first === "cow" ? "buffalo" : "cow") : first]; }
       case "which": { const x = trips.find((y) => y.id === a.tripId); return x ? `${x.number} · ${numberOf(x.vehicleId)} · ${x.from} → ${x.to}` : ""; }
@@ -185,6 +194,8 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       ...(a.day ? { day: spokenDay(a.day, agoOf(a.day)) } : {}), ...(a.time ? { time: a.time } : {}), side: a.side, category: a.category,
       plate: s === "truck" ? (a.truckId ? spokenPlate(numberOf(a.truckId)) : "") : a.vehicleId ? spokenPlate(numberOf(a.vehicleId)) : "", from: a.from, ...(both || s === "to" ? { to: a.to } : {}),
       name: s === "driver" ? (a.driverId ? staffName(a.driverId) : null) : s === "who" ? a.who?.name ?? "" : s === "worker" ? a.worker?.name ?? "" : s === "member" ? a.member?.name ?? "" : a.customer?.name ?? null,
+      ...(s === "client" ? { name: a.client?.name ?? "" } : {}), ...(s === "title" ? { title: a.title } : {}), ...(s === "due" ? { due: a.due ? spokenDay(a.due, 2) : null } : {}),
+      ...((): { name?: string; title?: string; left?: number } => { const j = s === "job" ? work.find((x) => x.id === a.jobId) : undefined; return j ? { name: j.clientName, title: j.title, left: leftOf(j).netPaise } : {}; })(),
       pay: a.pay, shift: a.shift, mark: a.mark, trip: trips.find((x) => x.id === a.tripId)?.number ?? "", cow: (a.second ? (first === "cow" ? "buffalo" : "cow") : first) === "cow",
       quantity: a.ml ? litresText(a.ml) : "", kg: m?.unit === "kg", fat: a.fatX10 ? fatText(a.fatX10) : "", load: a.load ?? null, paise: s === "freight" ? a.freightPaise : a.amountPaise, mode: a.mode, what: a.what, way: a.way,
     });
@@ -277,6 +288,19 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       return ok && wrote ? {} : failed;
     }
     const amount = a.amountPaise ?? 0; if (amount <= 0) return failed;
+    if (f === "work") {
+      if (!a.title) return failed; const named = a.client?.name ?? ""; const last = [...work].reverse().find((i) => named && i.clientName.toLowerCase() === named.toLowerCase());
+      const clientId = a.client?.id || !named ? a.client?.id ?? "" : (await w.addParty(named, "", "customer").catch(() => null)) ?? "";
+      const draft = { date: w.today, clientId, clientName: named, title: a.title, amount: String(amount / 100), tdsRate: last?.tdsRate ?? 0, dueDate: a.due ?? "", gstRate: last?.gstRate ?? 0 };
+      return (await w.change("client-work.json", (x) => withNewWork(x, draft, id.trip, id.at))) ? {} : failed;
+    }
+    if (f === "workpay") {
+      const j = work.find((x) => x.id === a.jobId); if (!j) return failed; if (!account) return noAccount; if (amount > leftOf(j).grossPaise) return { no: t("That is more than what is left on this job.", "Ye is kaam ke baaki se zyada hai.", "यह इस काम के बाकी से ज़्यादा है।") };
+      const eventId = id.entries[0] ?? crypto.randomUUID(); const p = planPaidIncome(j, amount, account); const categoryId = known.in.find((x) => x.name === WORK_CATEGORY)?.id;
+      if (!(await send([{ ...p, id: eventId, ...(categoryId ? { categoryId } : {}), tags: ["book:shop", ...p.tags] }]))) return failed; let left = 0;
+      const ok = await w.change("client-work.json", (x) => { const next = withPaid(x, j.id, { id: eventId, on: day, receivedPaise: amount, rest: "later", eventId }, id.at); const now = next.items.find((i) => i.id === j.id); left = now ? leftOf(now).netPaise : 0; return next; });
+      return ok ? { number: left > 0 ? formatRupees(left) : "" } : failed;
+    }
     if (f === "staff") {
       const person = w.staff.find((s) => s.id === a.worker?.id); if (!person || !a.pay) return failed; if (!account) return noAccount;
       const trip = a.pay === "advance" || a.pay === "bhatta" ? running(person.vehicleId) : null;
@@ -305,12 +329,12 @@ export function Talk({ start: opened }: { start: Flow | null }) {
     try {
       const r = await write(answers); if ("no" in r) { setMsg(r.no); return; }
       const f = flowRef.current; const n = r.number ?? "";
-      setSaved(f === "trip" ? S.savedTrip(n) : f === "close" ? S.tripDone(n) : f === "attend" ? S.doneAttend : S.saved); setPhase("done"); void speak(spokenTalkSaved(f, n), false); w.reload();
+      setSaved(f === "trip" ? S.savedTrip(n) : f === "close" ? S.tripDone(n) : f === "attend" ? S.doneAttend : f === "work" ? S.doneWork : f === "workpay" ? S.doneWorkPay(n) : S.saved); setPhase("done"); void speak(spokenTalkSaved(f, n), false); w.reload();
     } catch { setMsg(word(w.lang, "offline")); } finally { writing.current = false; setBusy(false); }
   }
   function begin(first: boolean) {
     ids.current = fresh(); setSaved(""); setMsg(""); setAnswers({}); setFixing(null); setPending(null); setMiss(null); setText(""); setPhase("ask"); setChosen(opened); flowRef.current = opened ?? "money";
-    if (opened === null) { void speak(spokenTalkAny(packId === "transport", packId === "dairy")); return; }
+    if (opened === null) { void speak(spokenTalkAny(packId === "transport", packId === "dairy", packId === "freelance")); return; }
     const s = nextStep(opened, {}, plan); if (s && !(opened === "trip" && w.vehicles.length === 0)) ask(s, {}, first);
   }
 
@@ -350,6 +374,10 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       case "member": return <div className={row}>{only(ctx.members ?? []).map((m) => pick(m.name, { member: { id: m.id, name: m.name } }, m.id))}</div>;
       case "kind": { const first = memberOf(answers.member?.id)?.milk ?? "cow"; return <div className={row}>{pick(S.kind[first], { second: false }, "first")}{pick(S.kind[first === "cow" ? "buffalo" : "cow"], { second: true }, "second")}</div>; }
       case "which": return <div className={row}>{only(ctx.openTrips ?? []).map((x) => pick(`${x.number} · ${numberOf(x.vehicleId)} · ${x.from} → ${x.to}`, { tripId: x.id }, x.id))}</div>;
+      case "client": return <div className={row}>{(miss?.people && miss.people.length > 0 ? miss.people : customers.slice(0, 10)).map((p) => pick(p.name, { client: { id: p.id, name: p.name } }, p.id))}{pick(S.noClient, { client: { id: "", name: "" } }, "none")}</div>;
+      case "due": return <div className={row}>{[7, 15, 30].map((n) => pick(S.inDays(n), { due: dayBefore(w.today, -n) }, `d${n}`))}{pick(S.noDue, { due: "" }, "none")}</div>;
+      case "job": return <div className={row}>{only(jobs).map((j) => pick([j.clientName, j.title].filter(Boolean).join(" · "), { jobId: j.id }, j.id))}</div>;
+      case "amount": { const j = flowRef.current === "workpay" ? work.find((x) => x.id === answers.jobId) : undefined; const left = j ? leftOf(j).netPaise : 0; return left > 0 ? <div className={row}>{pick(formatRupees(left), { amountPaise: left }, "all-left")}</div> : null; }
       case "mark": return <div className={row}>{(["P", "A", "H"] as const).map((k) => pick(S.mark[k], { mark: k }, k))}</div>;
       case "litres": { const m = milkOf(answers); const usual = m ? (answers.shift === "evening" ? m.eveningMl : m.morningMl || m.eveningMl) : 0; return usual > 0 ? <div className={row}>{pick(S.usual(`${litresText(usual)} ${m?.unit === "kg" ? "kg" : "L"}`), { ml: usual }, "usual")}</div> : null; }
       case "fat": { const m = milkOf(answers); return m && m.usualFatX10 > 0 ? <div className={row}>{pick(S.usual(fatText(m.usualFatX10)), { fatX10: m.usualFatX10 }, "usual")}</div> : null; }
@@ -358,10 +386,10 @@ export function Talk({ start: opened }: { start: Flow | null }) {
       default: return null;
     }
   }
-  const missText = (why: Miss, s: StepId) => (why === "many" ? S.missMany : why === "needsCustomer" ? S.missCredit : (s === "customer" || s === "who") && why === "unknown" ? S.missName : s === "category" && why === "unknown" ? S.missCategory : S.miss);
+  const missText = (why: Miss, s: StepId) => (why === "many" ? S.missMany : why === "needsCustomer" ? S.missCredit : (s === "customer" || s === "who") && why === "unknown" ? S.missName : s === "category" && why === "unknown" ? S.missCategory : s === "job" && why === "unknown" ? S.missJob : S.miss);
   const done = stepsOf(flowRef.current, answers, plan).filter((s) => isAnswered(s, answers) && s !== fixing);
-  const missing = routing ? "" : flow === "trip" && w.vehicles.length === 0 ? S.noVehicle : flow === "close" && !trips.some((x) => x.open) && phase !== "done" ? S.noOpenTrip : (flow === "staff" || flow === "attend") && w.staff.length === 0 ? S.noStaff : flow === "milk" && dairy.members.length === 0 ? S.noMembers : "";
-  const again = () => void speak(routing ? spokenTalkAny(packId === "transport", packId === "dairy") : phase === "all" ? allOf(answers) : phase === "confirm" && pending ? spokenTalkHeard(manySpoken(pending, answers)) : step ? askOf(step, answers) : { hi: "", en: "" });
+  const missing = routing ? "" : flow === "trip" && w.vehicles.length === 0 ? S.noVehicle : flow === "close" && !trips.some((x) => x.open) && phase !== "done" ? S.noOpenTrip : flow === "workpay" && jobs.length === 0 && phase !== "done" ? S.noJobs : (flow === "staff" || flow === "attend") && w.staff.length === 0 ? S.noStaff : flow === "milk" && dairy.members.length === 0 ? S.noMembers : "";
+  const again = () => void speak(routing ? spokenTalkAny(packId === "transport", packId === "dairy", packId === "freelance") : phase === "all" ? allOf(answers) : phase === "confirm" && pending ? spokenTalkHeard(manySpoken(pending, answers)) : step ? askOf(step, answers) : { hi: "", en: "" });
 
   /* The mic, the words, and "next": the same under every question. */
   const answerBox = (
@@ -387,7 +415,7 @@ export function Talk({ start: opened }: { start: Flow | null }) {
           <div className="grid min-w-0 gap-1 [overflow-wrap:anywhere]" aria-live="polite">
             <p className="text-lg font-medium" data-testid="talk-asked">{routing ? S.anyQ : phase === "all" ? S.all : phase === "confirm" && pending ? S.heard(manyShown(pending, answers)) : step === "what" && plan.personal ? S.qWhatMine : step ? S.q[step] : ""}</p>
             {phase === "ask" && step === "driver" && usualDriver(answers, ctx) ? <p className="text-sm text-muted">{usualDriver(answers, ctx)?.name}?</p> : null}
-            {routing ? <p className={`text-sm ${miss ? "text-warning" : "text-muted"}`}>{miss ? S.anyMiss : S.anyHint}</p> : phase === "all" ? <p className="text-sm text-muted">{S.allHint}</p> : phase === "ask" && miss && step ? <p className="text-sm text-warning">{missText(miss.why, step)}</p> : null}
+            {routing ? <p className={`text-sm ${miss ? "text-warning" : "text-muted"}`}>{miss ? S.anyMiss : packId === "freelance" ? S.oneLineWorkHint : S.anyHint}</p> : phase === "all" ? <p className="text-sm text-muted">{S.allHint}</p> : phase === "ask" && miss && step ? <p className="text-sm text-warning">{missText(miss.why, step)}</p> : null}
           </div>
           {voice ? <button type="button" onClick={again} aria-label={t("Say it again", "Phir se bolo", "फिर से बोलें")} className="grid size-11 shrink-0 place-items-center rounded-full border border-hairline-strong"><Volume2 aria-hidden="true" className="size-4 text-primary" /></button> : null}
         </div>
@@ -396,7 +424,7 @@ export function Talk({ start: opened }: { start: Flow | null }) {
         {phase === "confirm" && pending && step ? <div className="grid grid-cols-2 gap-3"><button type="button" className={`${primary} min-h-12`} onClick={() => { hush(); accept(pending); }}>{S.yes}</button><button type="button" className={`${button} min-h-12`} onClick={() => { hush(); ask(step, answers); }}>{S.no}</button></div> : null}
         {msg ? <p role="alert" className="text-sm text-warning">{msg}</p> : null}
         {answerBox}
-        {routing ? <div className={row}>{([["money-out", S.side.out, () => route("money", { side: "out" }, true), true], ["money-in", S.side.in, () => route("money", { side: "in" }, true), true], ["khata", S.anyKhata, () => route("khata"), true], ["trip", S.anyTrip, () => route("trip"), packId === "transport" && w.vehicles.length > 0],
+        {routing ? <div className={row}>{([["work", S.anyWork, () => route("work"), packId === "freelance"], ["workpay", S.anyWorkPay, () => route("workpay"), jobs.length > 0], ["money-out", S.side.out, () => route("money", { side: "out" }, true), true], ["money-in", S.side.in, () => route("money", { side: "in" }, true), true], ["khata", S.anyKhata, () => route("khata"), true], ["trip", S.anyTrip, () => route("trip"), packId === "transport" && w.vehicles.length > 0],
           ["staff", S.anyStaff, () => route("staff"), business && w.staff.length > 0], ["milk", S.anyMilk, () => route("milk"), dairy.members.length > 0], ["close", S.anyClose, () => route("close"), packId === "transport" && trips.some((x) => x.open)], ["attend", S.anyAttend, () => route("attend"), business && w.staff.length > 0]] as Array<[string, string, () => void, boolean]>)
           .filter((x) => x[3]).map(([k, label, go]) => <button key={k} type="button" className={chipOf(false)} onClick={go}>{label}</button>)}</div> : phase === "ask" && step ? choices(step) : null}
         {phase !== "all" && done.length > 0 ? <ul className="rounded-2xl border border-hairline px-4">{done.map((s) => <li key={s} className="flex items-center gap-3 border-t border-hairline py-2 text-sm first:border-0"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="text-xs text-muted">{S.label[s]}: </span>{shown(s, answers)}</span><button type="button" className="min-h-10 px-2 text-xs text-primary" onClick={() => change(s)}>{S.askChange}</button></li>)}</ul> : null}

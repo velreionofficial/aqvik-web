@@ -31,7 +31,7 @@ export function spokenDay(iso: string, ago: number): Spoken {
 
 /* ---------------- S130: an entry made by talking ---------------- */
 
-export type TalkStep = "day" | "vehicle" | "from" | "to" | "customer" | "load" | "freight" | "mode" | "driver" | "who" | "what" | "amount" | "way" | "side" | "category" | "truck" | "worker" | "pay" | "member" | "litres" | "fat" | "shift" | "kind" | "which" | "mark" | "mname" | "deals" | "morning" | "evening" | "rate";
+export type TalkStep = "day" | "vehicle" | "from" | "to" | "customer" | "load" | "freight" | "mode" | "driver" | "who" | "what" | "amount" | "way" | "side" | "category" | "truck" | "worker" | "pay" | "member" | "litres" | "fat" | "shift" | "kind" | "which" | "mark" | "mname" | "deals" | "morning" | "evening" | "rate" | "client" | "title" | "due" | "job";
 
 /** A vehicle is said by the last four digits of its plate, one by one. */
 export function spokenPlate(number: string): string {
@@ -84,6 +84,10 @@ export function spokenTalkAsk(step: TalkStep, extra: { driver?: string; credit?:
         fat: extra.usualFat
             ? { hi: `फ़ैट कितना आया? रोज़ का ${extra.usualFat} है। वही हो तो हाँ बोलें।`, en: `What was the fat? The usual is ${extra.usualFat}. Say yes for the same.` }
             : { hi: "फ़ैट कितना आया? जैसे: चार पॉइंट पाँच।", en: "What was the fat? For example: four point five." },
+        client: { hi: "काम किस क्लाइंट का है? नाम बोलें। नहीं बताना हो तो बोलें: कोई नहीं।", en: "Which client is the work for? Say the name, or say none." },
+        title: { hi: "काम क्या है? जैसे: वेबसाइट, या लोगो डिज़ाइन।", en: "What is the work? For example: website, or logo design." },
+        due: { hi: "पैसा कब तक आना है? जैसे: पंद्रह दिन, या दस तारीख़। तय न हो तो बोलें: नहीं।", en: "When should the money come? For example: fifteen days, or the tenth. If nothing is agreed, say no." },
+        job: { hi: "किस काम का पैसा आया? क्लाइंट का या काम का नाम बोलें।", en: "Which job did the money come for? Say the client or the work." },
         shift: { hi: "सुबह का दूध है, या शाम का?", en: "Is it the morning milk, or the evening milk?" },
         what: extra.personal
             ? { hi: `${extra.who ? `${spokenName(extra.who)} के साथ ` : ""}क्या हुआ? आपने उधार दिया, उनसे पैसा वापस मिला, आपने उनसे उधार लिया, या आपने उनका उधार चुकाया?`, en: `What happened${extra.who ? ` with ${spokenName(extra.who)}` : ""}? You gave credit, you got money back, you took a loan from them, or you repaid them?` }
@@ -100,6 +104,7 @@ export interface TalkValue {
     day?: Spoken; plate?: string; from?: string; to?: string; name?: string | null; load?: { quantity: string; unit: string; material: string } | null;
     paise?: number; mode?: "credit" | "received" | "later"; what?: "lent" | "back" | "borrowed" | "repaid"; way?: "cash" | "upi";
     /** S134 */ pay?: "advance" | "salary" | "bhatta" | "returned"; quantity?: string; kg?: boolean; fat?: string; shift?: "morning" | "evening";
+    /** S151 */ title?: string; due?: Spoken | null; left?: number;
     /** S135 */ cow?: boolean; trip?: string; mark?: "P" | "A" | "H"; deals?: "sell" | "buy";
     /** S132 */ side?: "in" | "out"; category?: { name: string; fresh?: boolean }; time?: string;
 }
@@ -139,6 +144,10 @@ export function spokenTalkValue(step: TalkStep, v: TalkValue): Spoken {
         case "morning": return v.quantity ? { hi: `सुबह ${v.quantity} लीटर`, en: `${v.quantity} litres in the morning` } : { hi: "सुबह नहीं", en: "None in the morning" };
         case "evening": return v.quantity ? { hi: `शाम ${v.quantity} लीटर`, en: `${v.quantity} litres in the evening` } : { hi: "शाम को नहीं", en: "None in the evening" };
         case "rate": return { hi: `भाव ${spokenRupees(v.paise ?? 0, "hi")} लीटर`, en: `Rate ${spokenRupees(v.paise ?? 0, "en")} a litre` };
+        case "client": return name ? { hi: `क्लाइंट ${name}`, en: `Client ${name}` } : { hi: "क्लाइंट का नाम नहीं", en: "No client's name" };
+        case "title": return { hi: `काम ${v.title ?? ""}`, en: `The work is ${v.title ?? ""}` };
+        case "due": return v.due ? { hi: `पैसा ${v.due.hi} तक`, en: `Money due by ${v.due.en}` } : { hi: "पैसे की तारीख़ तय नहीं", en: "No date agreed for the money" };
+        case "job": return { hi: `काम ${v.title ?? ""}${name ? `, ${name}` : ""}${v.left ? `, ${spokenRupees(v.left, "hi")} बाकी` : ""}`, en: `The work ${v.title ?? ""}${name ? ` for ${name}` : ""}${v.left ? `, ${spokenRupees(v.left, "en")} still to come` : ""}` };
         case "member": return { hi: `${name} का दूध`, en: `Milk of ${name}` };
         case "pay": return v.pay === "salary" ? { hi: "सैलरी", en: "Salary" } : v.pay === "bhatta" ? { hi: "भत्ता", en: "Daily allowance" } : v.pay === "returned" ? { hi: "एडवांस वापस मिला", en: "Advance returned" } : { hi: "एडवांस", en: "Advance" };
         case "litres": return { hi: `${v.quantity ?? ""} ${v.kg ? "किलो" : "लीटर"}`, en: `${v.quantity ?? ""} ${v.kg ? "kilos" : "litres"}` };
@@ -157,6 +166,8 @@ export function spokenTalkMiss(step: TalkStep, why: "empty" | "unknown" | "many"
     if (why === "many") { return { hi: "यह एक से ज़्यादा से मिलता है। स्क्रीन पर एक चुनें, या पूरा नाम बोलें।", en: "This fits more than one. Choose one on the screen, or say the full name." }; }
     if (why === "needsCustomer") { return { hi: "उधार के लिए पार्टी का नाम चाहिए। मिल गया या बाद में बोलें।", en: "Credit needs a customer. Say received, or later." }; }
     if (step === "which") { return { hi: "यह ट्रिप नहीं मिली। गाड़ी का नंबर फिर से बोलें, या स्क्रीन पर चुनें।", en: "That trip was not found. Say the vehicle's number again, or choose on the screen." }; }
+    if (step === "job") { return { hi: "यह काम नहीं मिला। क्लाइंट का नाम फिर से बोलें, या स्क्रीन पर चुनें।", en: "That job was not found. Say the client's name again, or choose on the screen." }; }
+    if (step === "due") { return { hi: "समझ नहीं आया। बोलें: सात दिन, एक महीना, या नहीं।", en: "I did not understand. Say: seven days, one month, or no." }; }
     if (step === "worker" || step === "member") { return { hi: "यह नाम नहीं मिला। फिर से बोलें, या स्क्रीन पर चुनें।", en: "That name was not found. Say it again, or choose on the screen." }; }
     if (step === "customer" || step === "who") { return { hi: "यह नाम आपके ग्राहकों में नहीं है। फिर से बोलें, या स्क्रीन पर नया ग्राहक जोड़ें।", en: "This name is not among your customers. Say it again, or add a new customer on the screen." }; }
     if (step === "category") { return { hi: "यह नाम सूची में नहीं मिला। नीचे से चुनें, फिर से बोलें, या बोलें: नया, और उसका नाम।", en: "That name is not on the list. Choose below, say it again, or say: new, and its name." }; }
@@ -170,7 +181,8 @@ export function spokenTalkAll(parts: readonly Spoken[]): Spoken {
         en: `Here is all of it. ${parts.map((p, i) => `${i + 1}: ${p.en}`).join(". ")}. If it is right, say yes. If something is wrong, say its number, for example: the third is wrong.` };
 }
 /** S133: the Home button's own question, and what is said when the answer does not say what to write. */
-export function spokenTalkAny(trip: boolean, milk = false): Spoken {
+export function spokenTalkAny(trip: boolean, milk = false, work = false): Spoken {
+    if (work) { return { hi: "बताइए, क्या लिखना है? जैसे: नया काम। या: राहुल से पाँच हज़ार मिले। या: पाँच सौ रुपये ख़र्च, इंटरनेट का। जितना याद हो एक साथ बोल दें, बाकी मैं पूछ लूँगा।", en: "Tell me what to write. For example: new work. Or: received five thousand from Rahul. Or: five hundred rupees spent on internet. Say as much as you remember; I will ask for the rest." }; }
     return { hi: `बताइए, क्या लिखना है? जैसे: पाँच सौ रुपये ख़र्च, चाय का। या: रमेश को दो हज़ार उधार दिया।${trip ? " या: नई ट्रिप। या: ड्राइवर को एडवांस। या: ट्रिप पूरी हुई।" : ""}${milk ? " या: रमेश का दो लीटर दूध। या: रमेश का बिल बनाओ।" : ""} जितना याद हो एक साथ बोल दें, बाक़ी मैं पूछ लूँगा।`,
         en: `Tell me what to write. For example: five hundred rupees spent on tea. Or: gave Ramesh two thousand on credit.${trip ? " Or: a new trip. Or: an advance to the driver. Or: a trip is finished." : ""}${milk ? " Or: two litres of milk for Ramesh. Or: make the bill of Ramesh." : ""} Say as much as you remember; I will ask for the rest.` };
 }
@@ -181,7 +193,9 @@ export function spokenTalkAnyMiss(): Spoken {
 export function spokenTalkMany(values: readonly Spoken[]): Spoken {
     return { hi: values.map((v) => v.hi).join("। "), en: values.map((v) => v.en).join(". ") };
 }
-export function spokenTalkSaved(flow: "trip" | "khata" | "money" | "staff" | "milk" | "close" | "attend" | "milkbill" | "newmember", number?: string): Spoken {
+export function spokenTalkSaved(flow: "trip" | "khata" | "money" | "staff" | "milk" | "close" | "attend" | "milkbill" | "newmember" | "work" | "workpay", number?: string): Spoken {
+    if (flow === "work") { return { hi: "काम सेव हो गया। पैसा आए तो बता देना।", en: "The work is saved. Tell me when the money comes." }; }
+    if (flow === "workpay") { return number ? { hi: `पैसा लिख दिया। अभी ${number} आना बाकी है।`, en: `The money is written. ${number} is still to come.` } : { hi: "पैसा लिख दिया। इस काम का पूरा पैसा मिल गया।", en: "The money is written. This work is fully paid." }; }
     if (flow === "close") { return { hi: `ट्रिप ${number ? spokenName(number) : ""} पूरी लिख दी।`, en: `Trip ${number ? spokenName(number) : ""} is marked finished.` }; }
     if (flow === "attend") { return { hi: "हाज़िरी लिख दी।", en: "The attendance is written." }; }
     if (flow === "milkbill") { return { hi: "बिल बन गया और खाते में जुड़ गया।", en: "The bill is made and added to the account." }; }
