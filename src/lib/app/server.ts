@@ -58,7 +58,7 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["PUT", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
   ["DELETE", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
   ["GET", /^profile-photos\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/],
-  // S146: the owner's side of a driver who writes his own expenses. The driver's own side is on his phone only.
+  // S146: the owner's side of a driver who writes his own expenses.
   ["GET", /^driver-links$/],
   ["POST", /^driver-links$/],
   ["GET", /^driver-links\/[0-9a-f-]{36}$/],
@@ -67,6 +67,12 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["POST", /^driver-links\/[0-9a-f-]{36}\/entries\/[0-9a-f-]{36}\/decide$/],
   ["GET", /^driver-links\/[0-9a-f-]{36}\/entries\/[0-9a-f-]{36}\/photo$/],
   ["PUT", /^driver-links\/[0-9a-f-]{36}\/settlements\/[A-Za-z0-9_-]{1,64}$/],
+  // S148: the driver's own side, at /driver. Joining has a route of its own (driver-join).
+  ["GET", /^driver-links\/driving$/],
+  ["PUT", /^driver-links\/[0-9a-f-]{36}\/entries\/[0-9a-f-]{36}$/],
+  ["DELETE", /^driver-links\/[0-9a-f-]{36}\/entries\/[0-9a-f-]{36}$/],
+  ["POST", /^driver-links\/[0-9a-f-]{36}\/settlements\/[A-Za-z0-9_-]{1,64}\/answer$/],
+  ["DELETE", /^driver-links\/account$/],
   // S72: a CA opens the books a client shared - list, accept, read. Read-only: no write route exists.
   ["GET", /^team-access\/incoming$/],
   ["POST", /^team-access\/[0-9a-f-]{36}\/accept$/],

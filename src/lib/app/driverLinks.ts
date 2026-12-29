@@ -21,7 +21,7 @@ export interface DriverEntry {
 }
 export interface DriverLink { id: string; profileId: string; staffId: string; driverName: string; ownerLabel: string; status: "invited" | "active" | "ended"; codeExpiresAt: string | null; joinedAt: string | null; lastSeenAt: string | null; waiting: number; disputed: number }
 export interface Share { nowPaise: number; trips: Array<{ id: string; number: string; from: string; to: string; date: string; vehicle: string; open: boolean }> }
-export interface Settlement { tripId: string; tripNumber: string; route: string; figures: TripCash; status: "proposed" | "agreed" | "disputed" | "open"; reason: string; updatedAt: string }
+export interface Settlement { tripId: string; tripNumber: string; route: string; figures: TripCash; status: "proposed" | "agreed" | "disputed" | "open"; reason: string; rev?: number; updatedAt: string }
 export interface LinkBook { link: DriverLink; share: Share; sharedAt: string | null; entries: DriverEntry[]; settlements: Settlement[] }
 
 export const isSpent = (k: DriverKind): boolean => (SPENT_KINDS as readonly string[]).includes(k);
@@ -101,3 +101,38 @@ export const changedSince = (a: TripCash, b: TripCash): boolean => a.givenPaise 
 export const spaced = (code: string): string => { const d = code.replace(/\D/g, "").slice(0, 10); return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 /** A link belongs to one business; the two names of the first business are the same one. */
 export const sameBusiness = (linkProfile: string, profileId: string): boolean => linkProfile === profileId || (["legacy", "business"].includes(linkProfile) && ["legacy", "business"].includes(profileId));
+
+/* ---------------- the driver's own page (S148) ---------------- */
+
+export const CAME_KINDS = ["advance", "freight"] as const;
+const signed = (e: Pick<DriverEntry, "kind" | "amountPaise">): number => (e.kind === "udhaar" ? 0 : e.kind === "advance" || e.kind === "freight" ? e.amountPaise : -e.amountPaise);
+/** What is with the driver: the owner's figure, and what that figure does not hold yet. The app's withHim, without a queue. */
+export function withHim(book: Pick<LinkBook, "share" | "sharedAt" | "entries">): { nowPaise: number; unchecked: number } {
+  const open = book.entries.filter((e) => e.kind !== "udhaar" && (e.status === "sent" || e.status === "wrong" || (e.status === "confirmed" && (book.sharedAt === null || e.updatedAt > book.sharedAt))));
+  return { nowPaise: (book.share.nowPaise || 0) + open.reduce((s, e) => s + signed(e), 0), unchecked: open.length };
+}
+/** Where the driver opens his page. The code is after the #, so it is never sent to a server or kept in its logs. */
+export const driverUrl = (code: string): string => `https://aqvik.com/driver#${code.replace(/\D/g, "").slice(0, 10)}`;
+/**
+ * "Open in the app" on an Android phone. The app takes aqvik://driver/CODE; a phone without it comes back here with
+ * ?app=no and the code still filled in. No package is named, so the staging app opens too.
+ */
+export const appUrl = (code: string, origin: string): string => `intent://driver/${code}#Intent;scheme=aqvik;S.browser_fallback_url=${encodeURIComponent(`${origin}/driver?app=no#${code}`)};end`;
+export const codeFrom = (text: string): string => text.replace(/\D/g, "").slice(0, 10);
+
+export interface DriverForm { amount: string; litre: string; km: string; party: string; item: string; qty: string; note: string; day: string; tripId: string }
+export interface DriverInput { kind: DriverKind; amountPaise: number; day: string; tripId: string; note: string; km: number | null; ml: number | null; party: string; item: string; qty: string }
+export const hasKm = (kind: DriverKind): boolean => kind === "diesel" || kind === "tyre" || kind === "repair";
+/** What he typed, as the server takes it, or what is missing. The same rules as the app's DriverEntryScreen. */
+export function driverInput(kind: DriverKind, f: DriverForm, amountPaise: number | null, hasTrips: boolean): DriverInput | "party" | "qty" | "amount" | "trip" | "note" | "litre" | "km" {
+  const goods = kind === "udhaar"; const plain = (x: string) => x.replace(/[,\s]/g, "");
+  if (goods && f.party.trim().length < 2) return "party";
+  if (goods && !f.qty.trim() && !amountPaise) return "qty";
+  if (!amountPaise && !(goods && f.amount.trim() === "")) return "amount";
+  const l = plain(f.litre); const k = plain(f.km);
+  if (kind === "diesel" && l && (!/^\d{1,5}(\.\d{1,3})?$/.test(l) || Number(l) <= 0)) return "litre";
+  if (hasKm(kind) && k && (!/^\d{1,8}$/.test(k) || Number(k) <= 0)) return "km";
+  if (kind === "freight" && !f.tripId && hasTrips) return "trip";
+  if (kind === "other" && !f.note.trim()) return "note";
+  return { kind, amountPaise: amountPaise ?? 0, day: f.day, tripId: f.tripId, note: f.note.trim(), km: hasKm(kind) && k ? Number(k) : null, ml: kind === "diesel" && l ? Math.round(Number(l) * 1000) : null, party: goods || kind === "freight" ? f.party.trim() : "", item: goods ? f.item.trim() : "", qty: goods ? f.qty.trim() : "" };
+}

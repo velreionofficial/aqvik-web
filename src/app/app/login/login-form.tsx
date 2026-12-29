@@ -44,6 +44,7 @@ export function LoginForm() {
       </button>
       <Link href="/app/reset" className="text-sm text-muted underline">Forgot your password?</Link>
       <Link href="/app/signup" className="rounded-xl border border-hairline-strong px-4 py-3 text-center font-medium">Create a new account</Link>
+      <Link href="/driver" className="text-center text-sm text-muted underline">I am a driver, I have a code</Link>
     </form>
   );
 }

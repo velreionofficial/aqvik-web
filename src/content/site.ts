@@ -85,5 +85,6 @@ export const footerNav: readonly NavItem[] = [
   { label: "Privacy Policy", href: "/privacy" },
   { label: "Terms & Conditions", href: "/terms" },
   { label: "Delete Account", href: "/delete-account" },
+  { label: "I am a driver, I have a code", href: "/driver" },
   { label: "Contact", href: "/contact" },
 ] as const;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alreadyThere, eventId, idsUpTo, plansFor, sameBusiness, shareOf, spaced, strayIds, tripsIn, type Books, type DriverEntry } from "./driverLinks.ts";
+import { alreadyThere, appUrl, codeFrom, driverInput, driverUrl, eventId, idsUpTo, plansFor, sameBusiness, shareOf, spaced, strayIds, tripsIn, type Books, type DriverEntry, withHim } from "./driverLinks.ts";
 import type { WEntry } from "./writes.ts";
 
 const E1 = "11111111-1111-4111-8111-111111111111";
@@ -37,4 +37,22 @@ test("S146: he is shown his own trips and never a customer or a freight", () => 
   const s = JSON.stringify(shareOf(trips, "d1", 5)); assert.equal(s.includes("t2"), false); assert.equal(/Sanjay|61225|c1/.test(s), false);
   assert.deepEqual(tripsIn(null), []); assert.equal(spaced("1234567890"), "12345 67890");
   assert.equal(sameBusiness("legacy", "business"), true); assert.equal(sameBusiness("business", "biz-dairy"), false);
+});
+
+test("S148: the driver's page: the link, what is with him, and what he typed", () => {
+  assert.equal(driverUrl("41890 98487"), "https://aqvik.com/driver#4189098487");
+  assert.equal(codeFrom("#4189098487"), "4189098487");
+  assert.equal(appUrl("4189098487", "https://aqvik.com"), "intent://driver/4189098487#Intent;scheme=aqvik;S.browser_fallback_url=https%3A%2F%2Faqvik.com%2Fdriver%3Fapp%3Dno%234189098487;end");
+  const e = (over: object) => ({ kind: "diesel", amountPaise: 1000, status: "sent", updatedAt: "2026-12-29T10:00:00Z", ...over }) as never;
+  const book = { share: { nowPaise: 10000, trips: [] }, sharedAt: "2026-12-29T09:00:00Z", entries: [e({}), e({ kind: "advance", amountPaise: 5000 }), e({ kind: "udhaar", amountPaise: 9999 }), e({ status: "confirmed", updatedAt: "2026-12-29T08:00:00Z" }), e({ status: "cancelled" })] };
+  assert.deepEqual(withHim(book), { nowPaise: 14000, unchecked: 2 });
+  const f = { amount: "2000", litre: "20.5", km: "1,20,500", party: "x", item: "", qty: "", note: " a ", day: "2026-12-29", tripId: "" };
+  assert.deepEqual(driverInput("diesel", f, 200000, true), { kind: "diesel", amountPaise: 200000, day: "2026-12-29", tripId: "", note: "a", km: 120500, ml: 20500, party: "", item: "", qty: "" });
+  assert.equal(driverInput("toll", { ...f, amount: "" }, null, true), "amount");
+  assert.equal(driverInput("freight", f, 100, true), "trip");
+  assert.equal(driverInput("other", { ...f, note: "" }, 100, false), "note");
+  assert.equal(driverInput("udhaar", { ...f, amount: "" }, null, false), "party");
+  assert.equal(driverInput("udhaar", { ...f, party: "Ramesh", amount: "" }, null, false), "qty");
+  assert.equal(driverInput("udhaar", { ...f, party: "Ramesh", qty: "10 ton", amount: "abc" }, null, false), "amount");
+  assert.equal(driverInput("diesel", { ...f, litre: "-2" }, 100, false), "litre");
 });
