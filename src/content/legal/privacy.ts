@@ -126,7 +126,7 @@ export const privacyPolicy: LegalDocument = {
           type: "list",
           items: [
             `We do not read your SMS, your contacts, your precise location, or other apps.`,
-            `The microphone is used only on the "entry by talking" page, while it waits for your answer, and only if you allow it. Your phone's speech service (on most Android phones, Google's) turns the sound into words, on the phone itself where the phone can. AQVIK receives only the words; it keeps no recording and sends no sound to its own servers.`,
+            `The microphone is used only on the "entry by talking" page and on a driver's "Write by speaking" page, while they wait for your answer, and only if you allow it. Your phone's speech service (on most Android phones, Google's) turns the sound into words, on the phone itself where the phone can. AQVIK receives only the words; it keeps no recording and sends no sound to its own servers.`,
             `The camera is used only when you choose to scan a barcode or take a photo of a bill. Barcodes are read on your phone. Photos up to 6 MB are kept in your account so they survive a lost phone; bigger ones stay on your phone.`,
             `We do not currently use any third-party analytics or crash-reporting service in the app. The website uses Vercel Web Analytics, as described in section 3. If we add any other service, we will update this policy before it goes live.`,
           ],

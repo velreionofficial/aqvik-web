@@ -47,7 +47,9 @@ import { billAccount } from "@/lib/app/core/account";
 import { accountInput } from "@/lib/app/customerBook";
 import { CustomerAccount } from "./account";
 import { PocketPanel } from "./driver";
+import { DriverNotices, DriverOwn } from "./driverOwn";
 import { pocketName, pocketOf } from "@/lib/app/driverCash";
+import { HerdPage, MilkAccount } from "./farm";
 import { CropActions, CropsPage, FeesPage, MilkPage } from "./registers";
 import { contractRows, MonthlyPanel } from "./monthly";
 import { BookingActions, BookingsPage, parseSites as allSites, PattisPage, SiteActions, SitesPage } from "./registers2";
@@ -99,6 +101,9 @@ async function api<T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "
   const data = (await res.json().catch(() => null)) as T;
   return { status: res.status, data };
 }
+
+/** One function for the life of the page, so a panel that asks once does not ask again at every change. */
+const callApi: Work["call"] = async (path, init) => { try { return await api(path, init); } catch (err) { if (err instanceof SignedOut) window.location.href = "/app/login"; throw err; } };
 
 /** Save a profile file, merging with the server's copy if the phone changed it meanwhile. */
 /**
@@ -422,6 +427,7 @@ export function Dashboard() {
   const bookOf = (id: string) => accountInput({ customerId: id, duePaise: partiesHere.find((p) => p.id === id)?.netPaise ?? 0, entries: myEntries, bills, trips, account: (a) => accounts.find((x) => x.id === a)?.name ?? "", truck });
   const billPaper = (b: Bill & { id?: string; customerId?: string }) => billHtml(b, business, b.id && b.customerId ? billAccount(bookOf(b.customerId), b.id, today) : null, { phone: parties.find((p) => p.id === b.customerId)?.phone, vehicle: truck });
   const work: Work = {
+    call: callApi,
     addOnce, addCategory, pocket, book: bookOf, photos: photoApi, tripBook, business: { name: ownName, address: business.address ?? "", phone: business.phone ?? "" },
     lang, profile: active, today, accounts: myAccounts, people: partiesHere, staff, staffIds, vehicles, entries: myEntries, partial, businessName: ownName,
     file: (name) => doc(folder, name)?.body, change: writeFile, push, addParty: addPerson, write: setWriting, reload: () => void load(), open, print: openPrint,
@@ -483,6 +489,8 @@ export function Dashboard() {
   /** Who runs a truck: the drivers and helpers whose truck it is. */
   const crewFor = (id: string) => staff.filter((x) => x.vehicleId === id).map((x) => ({ id: x.id, name: x.name }));
 
+  /** On the milk round, by the khata their milk goes on. */
+  const milkPerson = (id: string) => fileList(doc(folder, "dairy-members.json")?.body, "members").some((m) => { const x = m as { partyId?: unknown; khataId?: unknown } | null; return x?.khataId === id || x?.partyId === id; });
   /** The record named in the address, or null: then the page itself is shown. */
   function detail() {
     if (!kind || !openId) return null;
@@ -496,7 +504,7 @@ export function Dashboard() {
         <PersonPage key={key} lang={lang} person={person} entries={myEntries} trips={trips.filter((t) => t.customerId === person.id || t.driverId === person.id)} bills={bills.filter((b) => b.customerId === person.id)}
           business={business} businessName={ownName} partial={partial} onBack={goBack} onEntry={setWriting}
           onBill={tabs.includes("Bills") && person.partyType !== "supplier" && !staffIds.has(person.id) ? () => openTab("Bills", person.id) : null} onPrint={openPrint} billPage={billPaper}
-          account={member || person.partyType === "supplier" || !isBusiness(active) ? null : <CustomerAccount person={person} business={business} bills={bills} trips={trips} onBill={tabs.includes("Bills") ? () => openTab("Bills", person.id) : null} />} facts={member ? <StaffFacts staff={member} /> : null} edit={staffIds.has(person.id) ? null : <><OldBalance person={person} /><EditPerson person={person} onSave={saveParty} /></>} billActions={billActions} staff={member ? <>{tabs.includes("Vehicles") && (member.role !== "other" || myAccounts.some((a) => a.driverId === member.id)) ? <PocketPanel driver={member} /> : null}<StaffActions staff={member} /></> : tabs.includes("Vehicles") && person.partyType !== "supplier" && !staffIds.has(person.id) && vehicles.length > 0 ? <MonthlyPanel customer={person} vehicles={vehicles} /> : null} isStaff={member !== undefined} />
+          account={member || person.partyType === "supplier" || !isBusiness(active) ? (tabs.includes("Milk") && !member && milkPerson(person.id) ? <MilkAccount person={person} /> : null) : tabs.includes("Milk") && milkPerson(person.id) ? <MilkAccount person={person} /> : <CustomerAccount person={person} business={business} bills={bills} trips={trips} onBill={tabs.includes("Bills") ? () => openTab("Bills", person.id) : null} />} facts={member ? <StaffFacts staff={member} /> : null} edit={staffIds.has(person.id) ? null : <><OldBalance person={person} /><EditPerson person={person} onSave={saveParty} /></>} billActions={billActions} staff={member ? <>{tabs.includes("Vehicles") && (member.role !== "other" || myAccounts.some((a) => a.driverId === member.id)) ? <><DriverOwn driver={member} /><PocketPanel driver={member} /></> : null}<StaffActions staff={member} /></> : tabs.includes("Vehicles") && person.partyType !== "supplier" && !staffIds.has(person.id) && vehicles.length > 0 ? <MonthlyPanel customer={person} vehicles={vehicles} /> : null} isStaff={member !== undefined} />
       ) : null;
     }
     if (kind === "vehicle") { const v = one(vehicles); return v ? <VehiclePage key={key} lang={lang} vehicle={v} crew={crewFor(v.id)} entries={myEntries} trips={trips} today={today} onBack={goBack} onEntry={setWriting} onSave={saveVehicle} monthlyTags={(() => { const c = runningFor(contracts, v.id); return c ? contractTags(c) : []; })()}><MonthlyPanel vehicleId={v.id} vehicles={vehicles} /></VehiclePage> : null; }
@@ -542,7 +550,7 @@ export function Dashboard() {
       {error ? <p role="alert" className="rounded-xl border border-red-400/40 px-4 py-3 text-sm text-red-300">{word(lang, "loadFail")}</p> : null}
 
       {record ? record : <>
-      {shown === "Overview" ? (<>
+      {shown === "Overview" ? (<>{tabs.includes("Trips") ? <DriverNotices /> : null}
         {isBusiness(active) ? <SpeakEntry key={`say-${active.id}`} /> : null}
         <HomePage key={active.id} owed={owed} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
           file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onMake={(t) => openTab(t, "", true)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} setup={isBusiness(active) ? <Setup key={active.id} profileId={active.id} steps={[
@@ -555,7 +563,7 @@ export function Dashboard() {
       ) : shown === "Vehicles" ? (
         <VehiclesPage key={active.id} crew={crewFor} lang={lang} title={title} vehicles={vehicles} entries={myEntries} trips={trips} today={today} onOpen={(id) => open("vehicle", id)} onSave={saveVehicle} monthly={(id) => ({ who: runningFor(contracts, id)?.customerName ?? "", left: contracts.filter((x) => x.vehicleId === id).reduce((n, x) => n + dueRentsOf(x, billedMonths(contractRows(myEntries), x.id), today).filter((d) => hasAllSince(work, `${d.month}-01`)).length, 0) })} />
       ) : shown === "Accounts" ? <AccountsPage key={active.id} title={title} api={accountApi} />
-        : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
+        : shown === "Milk" ? <MilkPage key={active.id} title={title} /> : shown === "Herd" ? <HerdPage key={active.id} title={title} /> : shown === "Fees" ? <FeesPage key={active.id} title={title} /> : shown === "Crops" ? <CropsPage key={active.id} title={title} />
         : shown === "Bookings" ? <BookingsPage key={active.id} title={title} /> : shown === "Pattis" ? <PattisPage key={active.id} title={title} /> : shown === "Sites" ? <SitesPage key={active.id} title={title} />
         : shown === "Purchases" ? <PurchasesPage key={active.id} title={title} /> : shown === "Stock" ? <StockPage key={active.id} title={title} /> : shown === "Report" ? null : <Heading title={title} />}
 

@@ -65,7 +65,7 @@ export const WORD_KEYS = Object.keys(W) as WordKey[];
 export const word = (l: Lang, k: WordKey): string => W[k][at(l)];
 
 const TABS: Record<Tab, T3> = {
-  Overview: ["Home", "Home", "होम"], "Client work": ["Client work", "Client ka kaam", "क्लाइंट का काम"], "Job cards": ["Job cards", "Job cards", "जॉब कार्ड"], Milk: ["Milk", "Doodh", "दूध"], Fees: ["Fees", "Fees", "फ़ीस"], Crops: ["Crops", "Fasal", "फ़सल"],
+  Overview: ["Home", "Home", "होम"], "Client work": ["Client work", "Client ka kaam", "क्लाइंट का काम"], "Job cards": ["Job cards", "Job cards", "जॉब कार्ड"], Milk: ["Milk", "Doodh", "दूध"], Herd: ["Animals and month", "Pashu aur mahina", "पशु और महीना"], Fees: ["Fees", "Fees", "फ़ीस"], Crops: ["Crops", "Fasal", "फ़सल"],
   Bookings: ["Bookings", "Bookings", "बुकिंग"], Pattis: ["Sale pattis", "Sale patti", "बिक्री पट्टी"], Sites: ["Sites", "Sites", "साइट"], Entries: ["Entries", "Entries", "एंट्री"], Customers: ["Customers", "Customers", "ग्राहक"], Trips: ["Trips", "Trips", "ट्रिप"],
   Bills: ["Supply bills", "Supply bill", "सप्लाई बिल"], Vehicles: ["Vehicles", "Gaadiyan", "गाड़ियाँ"], Purchases: ["Purchases", "Maal kharida", "ख़रीदा माल"], Accounts: ["Cash and bank", "Cash aur bank", "नकद और बैंक"], Stock: ["Items and stock", "Maal aur stock", "माल और स्टॉक"], Godowns: ["Godowns", "Godown", "गोदाम"], Attendance: ["Staff & attendance", "Staff aur haazri", "स्टाफ़ और हाज़िरी"], Report: ["Report", "Report", "रिपोर्ट"], Calculators: ["Calculators", "Calculators", "कैलकुलेटर"], Business: ["Business details", "Business ki jaankari", "कारोबार की जानकारी"],
 };

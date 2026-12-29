@@ -82,3 +82,8 @@ export function productKey(name: string, details = ""): string {
     return `${name.trim().toLowerCase().replace(/\s+/g, " ")}|${details.trim().toLowerCase().replace(/\s+/g, " ")}`;
 }
 
+
+/* features/customers/udhaar.ts */
+const parts = (d: string) => d.slice(0, 10).split("-").map(Number) as [number, number, number];
+export function daysBetween(a: string, b: string): number { const [ay, am, ad] = parts(a); const [by, bm, bd] = parts(b); return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000); }
+export function addDays(date: string, days: number): string { const [y, m, d] = parts(date); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10); }

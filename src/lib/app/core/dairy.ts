@@ -81,6 +81,8 @@ export interface DairyMember {
     /** Usual fat in tenths, used when filling the usual milk in one tap. */
     usualFatX10: number;
     active: boolean;
+    /** S143: the lane or side of the village they live on, to walk the round by. Missing = not said. */
+    area?: string;
 }
 
 export interface DairyEntry {
@@ -189,6 +191,8 @@ export interface MemberDraft {
     unit?: WeightUnit;
     /** S102 */
     milk?: MilkChoice;
+    /** S143 */
+    area?: string;
     morning2?: string; evening2?: string; rate2?: string; fatRate2?: string; usualFat2?: string;
 }
 
@@ -240,6 +244,7 @@ export function memberFrom(d: MemberDraft, partyId: string, previous?: DairyMemb
         fatRatePaise: parseScaled(d.fatRate.replace(/,/g, ""), 2) ?? previous?.fatRatePaise ?? 0,
         usualFatX10: fatOf(d.usualFat) ?? previous?.usualFatX10 ?? 0,
         active: previous?.active ?? true,
+        ...((d.area ?? previous?.area ?? "").trim() ? { area: (d.area ?? previous?.area ?? "").trim() } : {}),
     };
 }
 
@@ -319,6 +324,14 @@ export function entryWith(member: DairyMember, existing: DairyEntry | null, date
         id: existing?.id ?? newId(), partyId: member.partyId, date, shift, ml, fatX10: fat,
         amountPaise: amountFor(member, ml, fat), ...marks(member, second),
     };
+}
+
+/**
+ * S143: "did not take any today", written down. Before, it only removed the entry, so the round still counted
+ * them as left and the button for everyone's usual milk wrote what they had not taken.
+ */
+export function noneEntry(member: DairyMember, existing: DairyEntry | null, date: string, shift: Shift, newId: () => string, second?: boolean): DairyEntry {
+    return { id: existing?.id ?? newId(), partyId: member.partyId, date, shift, ml: 0, fatX10: 0, amountPaise: 0, ...marks(member, second) };
 }
 
 /** `ml` counts everything; `grams` is the part of it that was weighed (left out when there is none). */

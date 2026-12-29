@@ -6,7 +6,7 @@
  */
 import type { PackId } from "./profiles.ts";
 
-export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Accounts", "Trips", "Bills", "Vehicles", "Purchases", "Stock", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
+export const ALL_TABS = ["Overview", "Client work", "Job cards", "Milk", "Herd", "Fees", "Crops", "Bookings", "Pattis", "Sites", "Entries", "Customers", "Accounts", "Trips", "Bills", "Vehicles", "Purchases", "Stock", "Godowns", "Attendance", "Report", "Calculators", "Business"] as const;
 export type Tab = (typeof ALL_TABS)[number];
 
 /** S111: accounts have a page in every profile, and wherever purchases are kept there is stock to see. */
@@ -20,7 +20,7 @@ function ownTabs(packId: PackId): Tab[] {
   if (packId === "service") return ["Overview", "Job cards", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   if (packId === "maker") return ["Overview", "Job cards", "Entries", "Customers", "Purchases", "Attendance", "Report", "Calculators", "Business"];
   // S75: a dairy keeps its milk register.
-  if (packId === "dairy") return ["Overview", "Milk", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
+  if (packId === "dairy") return ["Overview", "Milk", "Herd", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   // S85: a gym, a coaching class or a landlord collects the same money every month.
   if (packId === "gym" || packId === "coaching" || packId === "rental") return ["Overview", "Fees", "Entries", "Customers", "Attendance", "Report", "Calculators", "Business"];
   // S89: a hotel or a tent house lives by its bookings.

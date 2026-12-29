@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 
 import {
-  billDay, billEvent, billEventId, billPeriod, entryWith, fatOf, fatText, fillUsual, khataOf, latestBill, litresText, memberFrom as milkMemberFrom, memberProblem as milkProblem, mlOf, monthsBetween, openBills, roster, rowKey, totalsOf,
+  billDay, billEvent, billEventId, billPeriod, entryWith, fatOf, fatText, fillUsual, khataOf, latestBill, litresText, memberFrom as milkMemberFrom, memberProblem as milkProblem, mlOf, monthsBetween, noneEntry, openBills, roster, rowKey, totalsOf,
   type DairyBill, type DairyDirection, type DairyEntry, type DairyMember, type MemberDraft as MilkDraft, type Shift,
 } from "@/lib/app/core/dairy";
 import { chargeDay, chargeEvent, chargeKey, feeRows, feesSummary, kindOfPack, memberFrom, memberProblem, monthLabel, parseFees, toCharge, withActive, withCharge, withMember, type FeeMember } from "@/lib/app/core/fees";
@@ -16,6 +16,7 @@ import { DAIRY_NAMESPACE, FEE_NAMESPACE, newItem, paiseText, recordId, removeIte
 import { dayWord, monthWord, word } from "@/lib/app/words";
 import { button, primary } from "./details";
 import { field } from "./entry";
+import { MilkCame } from "./farm";
 import { Heading, Open, Panel } from "./home";
 import { ActionForm, chipOf, Confirm, isNew, partyId, partyName, rs, Sheet, small, Tiles, useSay, useSheet, useWork, type Field, type Say, type Work } from "./work";
 
@@ -104,6 +105,8 @@ export function MilkPage({ title }: { title: string }) {
       const fat = r.member.pricing === "fat" ? (key in fats ? fatOf(fats[key] ?? "") : r.entry?.fatX10 || r.member.usualFatX10 || null) : 0;
       if (ml === null) { setMsg({ ok: false, text: `${r.member.name}: ${t("write the milk as a number", "doodh number mein likho", "दूध संख्या में लिखें")}` }); return; }
       if (ml > 0 && fat === null) { setMsg({ ok: false, text: `${r.member.name}: ${t("write the fat", "fat likho", "फ़ैट लिखें")}` }); return; }
+      // "0" is written down as "took none": only then is it known that they were asked.
+      if (ml === 0 && (typed[key] ?? "").trim() !== "") { changed.push(noneEntry(r.member, r.entry, date, shift, recordId, r.second)); continue; }
       const entry = entryWith(r.member, r.entry, date, shift, ml, fat ?? 0, recordId, r.second);
       if (entry) changed.push(entry); else if (r.entry) gone.push(r.entry.id);
     }
@@ -162,6 +165,7 @@ export function MilkPage({ title }: { title: string }) {
         {msg ? <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm ${msg.ok ? "text-emerald-400" : "text-red-400"}`}>{msg.text}</p> : null}
         {rows.length > 0 ? <button type="button" disabled={busy || !dirty} onClick={saveRound} className={`${primary} mt-3 w-full sm:w-auto`}>{busy ? word(w.lang, "saving") : t("Save milk", "Doodh save karo", "दूध सेव करें")}</button> : null}
       </Panel>
+      {direction === "sell" ? <MilkCame key={`${date}-${shift}`} date={date} shift={shift} /> : null}
       <Panel title={t("Not billed yet", "Bill banana baaki", "बिल बनाना बाकी")} action={open.length > 1 ? <button type="button" onClick={() => show({ bill: "all" })} className={small}>{t("Bill everyone", "Sabka bill banao", "सबका बिल बनाएँ")}</button> : undefined}>
         {open.length === 0 ? <p className="py-3 text-sm text-muted">{t(`Nothing to bill up to ${dayWord("en", upTo)}.`, `${dayWord("hn", upTo)} tak kuch baaki nahi.`, `${dayWord("hi", upTo)} तक कुछ बाकी नहीं।`)}</p> : <ul>{open.map((o) => <li key={o.member.partyId} className="flex items-center gap-3 border-t border-hairline py-2 text-sm first:border-0"><span className="min-w-0 flex-1">{o.member.name}<span className="block text-xs text-muted">{dayWord(w.lang, o.from)} - {dayWord(w.lang, o.to)} · {milkText(o.totals)}</span></span><span className="tabular-nums">{rs(o.totals.amountPaise)}</span><button type="button" onClick={() => show({ bill: o.member })} className={small}>{t("Bill", "Bill banao", "बिल बनाएँ")}</button></li>)}</ul>}
       </Panel>

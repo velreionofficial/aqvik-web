@@ -32,6 +32,8 @@ export interface Work {
   /** Writes an entry that must exist once. `id(n)` is its id the nth time round: an id already used by an entry since deleted cannot be used again. */
   addOnce: (p: Planned, day: string, id: (n: number) => Promise<string>, isThere: (e: WEntry) => boolean) => Promise<boolean>;
   addCategory: EntrySource["addCategory"];
+  /** Any other call the website may make (S146: a driver's own entries). Signed out, it goes to the sign-in page. */
+  call: <T>(path: string, init?: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown }) => Promise<{ status: number; data: T }>;
   /** The id of a driver's pocket, opened the first time it is needed; null when refused. */
   pocket: (staffId: string) => Promise<string | null>;
   /** One customer's entries, bills and trips, ready for their hisaab. */
