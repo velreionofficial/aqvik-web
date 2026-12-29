@@ -2,9 +2,9 @@
 
 /** Photos of papers (S118): choosing or taking one, its small picture beside the thing it belongs to, and the whole picture when pressed. */
 import { useEffect, useRef, useState } from "react";
-import { Camera, Trash2, X } from "lucide-react";
+import { Camera, FileText, Trash2, X } from "lucide-react";
 
-import { MAX_PHOTOS, photosOf, type Photo } from "@/lib/app/photos";
+import { isPdf, MAX_PHOTOS, photosOf, type Photo } from "@/lib/app/photos";
 import { small, useSay, useWork } from "./work";
 
 const LONGEST = 1600; const MOST = 2_900_000;
@@ -42,7 +42,7 @@ export function PhotoPick({ files, onFiles, label, icon = false }: { files: read
 function Thumb({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
   const w = useWork(); const t = useSay(); const [url, setUrl] = useState<string | null | undefined>(undefined); const read = w.photos.read;
   useEffect(() => { let on = true; void read(photo.file).then((u) => { if (on) setUrl(u); }).catch(() => { if (on) setUrl(null); }); return () => { on = false; }; }, [photo.file, read]);
-  return <button type="button" onClick={onOpen} disabled={!url} aria-label={t("Open photo", "Photo kholo", "फ़ोटो खोलें")} className="grid size-16 place-items-center overflow-hidden rounded-xl border border-hairline-strong bg-white/[0.04] text-center text-[10px] leading-tight text-muted">{url ? <img src={url} alt="" className="size-full object-cover" /> : url === null ? t("Not online yet", "Abhi online nahi", "अभी ऑनलाइन नहीं") : "…"}</button>;
+  return <button type="button" onClick={onOpen} disabled={!url} aria-label={t("Open photo", "Photo kholo", "फ़ोटो खोलें")} className="grid size-16 place-items-center overflow-hidden rounded-xl border border-hairline-strong bg-white/[0.04] text-center text-[10px] leading-tight text-muted">{url && isPdf(photo.file) ? <span className="grid justify-items-center gap-1"><FileText aria-hidden="true" className="size-6" />PDF</span> : url ? <img src={url} alt="" className="size-full object-cover" /> : url === null ? t("Not online yet", "Abhi online nahi", "अभी ऑनलाइन नहीं") : "…"}</button>;
 }
 
 /** The photos of one thing, with a button to add more. */
@@ -62,8 +62,8 @@ export function Photos({ owner, label, title }: { owner: string; /** Only the ph
         <PhotoButton disabled={busy || all.length >= MAX_PHOTOS} onFiles={(f) => void add(f)} label={busy ? t("Sending...", "Bhej rahe hain...", "भेज रहे हैं...") : t("Add photo", "Photo lagao", "फ़ोटो लगाएँ")} /></div>
       {msg ? <p role="alert" className="mt-2 text-xs text-red-400">{msg}</p> : null}
       {open ? <dialog ref={ref} onClose={close} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }} aria-label={t("Photo", "Photo", "फ़ोटो")} className="m-auto max-h-[95dvh] w-fit max-w-[95vw] overflow-auto rounded-2xl border border-hairline-strong bg-surface p-3 text-foreground backdrop:bg-black/80">
-        {url ? <img src={url} alt={t("Photo of the paper", "Kaagaz ki photo", "काग़ज़ की फ़ोटो")} className="max-h-[80dvh] max-w-full rounded-lg object-contain" /> : <p className="p-8 text-sm text-muted">…</p>}
-        <div className="mt-3 flex flex-wrap justify-end gap-2">{url ? <a href={url} download={open.file} className={small}>{t("Download", "Download", "डाउनलोड")}</a> : null}
+        {url && isPdf(open.file) ? <p className="grid justify-items-center gap-2 p-8 text-sm"><FileText aria-hidden="true" className="size-10" />{open.name ?? "PDF"}<span className="text-xs text-muted">{t("Download it to read it.", "Padhne ke liye download karo.", "पढ़ने के लिए डाउनलोड करें।")}</span></p> : url ? <img src={url} alt={t("Photo of the paper", "Kaagaz ki photo", "काग़ज़ की फ़ोटो")} className="max-h-[80dvh] max-w-full rounded-lg object-contain" /> : <p className="p-8 text-sm text-muted">…</p>}
+        <div className="mt-3 flex flex-wrap justify-end gap-2">{url ? <a href={url} download={open.name ?? open.file} className={small}>{t("Download", "Download", "डाउनलोड")}</a> : null}
           {ask ? <button type="button" disabled={busy} onClick={() => void remove()} className={`${small} !border-red-400/50 text-red-300`}>{t("Yes, delete", "Haan, hatao", "हाँ, हटाएँ")}</button> : <button type="button" onClick={() => setAsk(true)} className={`${small} text-muted`}><Trash2 aria-hidden="true" className="size-3.5" />{t("Delete", "Hatao", "हटाएँ")}</button>}
           <button type="button" onClick={() => ref.current?.close()} className={small}>{t("Close", "Band karo", "बंद करें")}</button></div></dialog> : null}
     </div>

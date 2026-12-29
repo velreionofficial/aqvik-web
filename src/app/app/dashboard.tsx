@@ -666,7 +666,7 @@ const seen = new Map<string, string>();
 async function readPhoto(file: string): Promise<string | null> {
   const known = seen.get(file); if (known) return known;
   const res = await api<{ mime?: string; base64?: string }>(`profile-photos/${encodeURIComponent(file)}`);
-  if (res.status !== 200 || !res.data?.base64 || !/^image\/(jpeg|png|webp)$/.test(res.data.mime ?? "")) return null;
+  if (res.status !== 200 || !res.data?.base64 || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(res.data.mime ?? "")) return null;
   const url = `data:${res.data.mime};base64,${res.data.base64}`; seen.set(file, url); return url;
 }
 
