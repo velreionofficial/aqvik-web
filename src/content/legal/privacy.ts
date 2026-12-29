@@ -130,7 +130,7 @@ export const privacyPolicy: LegalDocument = {
         { type: "subheading", text: "Error records" },
         {
           type: "paragraph",
-          text: `When something fails on our servers, we record the error: what failed, where, when, the app version and platform, and the id of the account involved, so it can be investigated. These records are deleted when you delete your account.`,
+          text: `When something fails on our servers, or the app itself stops or cannot open a page, we record the error: what failed, where in the app, when, the app version and platform, and the id of the account involved, so it can be investigated. The app takes numbers, quoted words and email addresses out of the error message before sending it, and it goes only to our own servers. These records are deleted when you delete your account.`,
         },
       ],
     },
