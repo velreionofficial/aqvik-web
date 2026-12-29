@@ -38,6 +38,7 @@ import { AccountsPage, EditButton, OldBalance, PersonForm, type AccountApi } fro
 import { BusinessForm, Setup } from "./setup";
 import { CalculatorsPage } from "./calculators";
 import { StaffActions, StaffFacts, StaffPanel } from "./staff";
+import { SpeakEntry } from "./speak";
 import { dueOf, readTerms } from "@/lib/app/staffTags";
 import { recordId } from "@/lib/app/writes";
 import { MAX_PHOTOS, ownerOf, photoFile, photosOf, withoutPhoto, withPhoto } from "@/lib/app/photos";
@@ -539,12 +540,13 @@ export function Dashboard() {
       {error ? <p role="alert" className="rounded-xl border border-red-400/40 px-4 py-3 text-sm text-red-300">{word(lang, "loadFail")}</p> : null}
 
       {record ? record : <>
-      {shown === "Overview" ? (
+      {shown === "Overview" ? (<>
+        {isBusiness(active) ? <SpeakEntry key={`say-${active.id}`} /> : null}
         <HomePage key={active.id} owed={owed} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
           file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} setup={isBusiness(active) ? <Setup key={active.id} profileId={active.id} steps={[
             { k: "business", done: Boolean(business.legalName || business.tradeName || business.address || business.phone), go: () => openTab("Business") }, { k: "account", done: myAccounts.some((a) => !a.driverId), go: () => openTab("Accounts") },
             ...(tabs.includes("Vehicles") ? [{ k: "vehicle" as const, done: vehicles.length > 0, go: () => openTab("Vehicles") }] : []), { k: "people", done: partiesHere.some((p) => !staffIds.has(p.id)), go: () => openTab("Customers") }]} /> : null} />
-      ) : shown === "Entries" ? (
+      </>) : shown === "Entries" ? (
         <EntriesPage key={active.id} lang={lang} title={title} entries={myEntries} parties={parties} partial={partial} onNew={() => setWriting({ kind: "income" })} />
       ) : shown === "Customers" ? (
         <PeoplePage key={active.id} owed={owed} lang={lang} title={title} profile={active} parties={partiesHere.filter((p) => !staffIds.has(p.id))} businessName={ownName} onEntry={setWriting} onPerson={openPerson} form={<PersonForm key={parties.length} onDone={() => undefined} />} />
@@ -557,6 +559,7 @@ export function Dashboard() {
 
       {shown === "Trips" ? (
         <div className="grid gap-6">
+        <SpeakEntry key={`say-${active.id}`} />
         <Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel>
         <OwnersDue />
         <TripsBoard key={active.id} trips={trips} vehicles={vehicles} />
