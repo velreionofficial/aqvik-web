@@ -62,6 +62,10 @@ export const privacyPolicy: LegalDocument = {
           type: "paragraph",
           text: `Customers, drivers and staff you add, and the entries linked to them, are stored in your account on our servers so they work across your devices. Your profiles (Personal, Student, Freelance, Shop, Transport and so on), business details, items and stock, vehicles, trips, monthly vehicle contracts, client work (jobs, fees, due dates and TDS), job cards, purchases from suppliers, staff attendance, month budget settings, saved bills, staff and rewards are also kept in your account on our servers, per profile, so they survive a lost phone and can be opened when you sign in on aqvik.com. Bill and receipt photos up to 6 MB are kept there too; bigger photos, the owner PIN and profile PINs stay only on your phone. When your account is signed in on a phone or browser it has not used before, we email you so you can act if it was not you. If you give your CA or accountant access to a business profile (CA access), the person who signs in to AQVIK with the email or mobile number you entered, verified, can read that profile's entries, account and category names, and business files on aqvik.com until you remove the access; they cannot change anything, and your personal profile and other businesses are never shared. We keep the email or mobile you entered for that access and when it was last opened. When you sign in on aqvik.com, the website keeps your session in two secure cookies that page scripts cannot read; signing out removes them.`,
         },
+        {
+          type: "paragraph",
+          text: `If a transport business connects a driver (Driver's own app), that driver and the owner share one account. The owner sees what the driver writes there - the kind, amount, date, note, litres, meter reading, the name of a customer he left goods with or was paid by, the goods, and the photo of the bill or slip - and when the driver last opened the page. The driver sees only his own trips (number, places, date and vehicle) and the money with him; never the freight agreed with the customer, the customer, the profit or other drivers. Nothing a driver writes enters the owner's records until the owner says it is right. Either can end the connection at any time. A driver can join with a one-time code from the owner and needs no email or password; we then keep only the name the owner gave him.`,
+        },
         { type: "subheading", text: "Information about other people" },
         {
           type: "paragraph",
@@ -283,12 +287,13 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "paragraph",
-          text: `Deletion removes your profile, financial records, AI conversations and saved memories, reports and feedback you sent, devices and notification tokens, error records linked to you, and your settings. When you delete in the app, everything AQVIK stored on that phone for your account is removed as well; on any other phone it is removed when you uninstall the app. There are three exceptions:`,
+          text: `Deletion removes your profile, financial records, AI conversations and saved memories, reports and feedback you sent, devices and notification tokens, error records linked to you, and your settings. When you delete in the app, everything AQVIK stored on that phone for your account is removed as well; on any other phone it is removed when you uninstall the app. There are four exceptions:`,
         },
         {
           type: "list",
           items: [
             `Records that also belong to someone else. An active loan agreement is part of the other party's financial history, so it is not destroyed when one party deletes their account.`,
+            `Entries a driver sent to an owner. They are also the owner's record of his own money, so they stay with the owner when the driver deletes his account, and are deleted with the owner's account. A driver who joined with a code deletes his account on his own page, without a password.`,
             `The audit log. It records actions and ids - for example that an account was deleted, and when - and never the content of your records. It is currently kept without a fixed end date so the history of actions on the system stays intact.`,
             `Backups held by our hosting provider, from which deleted data ages out on the provider's schedule.`,
           ],
