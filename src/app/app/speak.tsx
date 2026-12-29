@@ -2,8 +2,8 @@
 
 /**
  * Say it, or type it as you would say it (S129): a whole trip, a day's costs,
- * who paid and who was paid, in one go. On a phone the keyboard's own mic
- * writes the words; on a computer they are typed. The page shows what it
+ * who paid and who was paid, in one go. The page's own mic writes the words
+ * (S149), or they are typed. For one thing asked at a time, see talk.tsx. The page shows what it
  * understood, a line each, asks "which one?" wherever two people or two
  * vehicles fit, and writes nothing until it is pressed.
  *
@@ -13,7 +13,7 @@
 import { Mic } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { buildTrip, tripProblem, type TripInput } from "@/lib/app/business";
+import { tripProblem } from "@/lib/app/business";
 import { categoriesFor, categoryLabel } from "@/lib/app/categories";
 import { dayIn } from "@/lib/app/core/dayIn";
 import { isFleetLine, mustChoose, understandFleet, type AnyLine, type Fleet, type FleetLine, type FreightMode, type StaffSaid } from "@/lib/app/core/fleetSpeak";
@@ -27,21 +27,14 @@ import { dayWord, word } from "@/lib/app/words";
 import { button, primary } from "./details";
 import { field } from "./entry";
 import { ListenButton } from "./listen";
-import { chipOf, Sheet, useSay, useWork, type Work } from "./work";
+import { HearInto, Talk } from "./talk";
+import { createTrip, tripsOf } from "./tripWrite";
+import { chipOf, Sheet, useSay, useWork } from "./work";
 
 type Ids = { trip: string; at: string; entries: string[] };
 type Item = AnyLine & { key: string; day: string; done?: boolean; /** The key of the new trip said just before it. */ parent?: string; made?: LineTrip; category?: string; ids: Ids };
-type TripRow = { id: string; number: string; vehicleId: string; customerId: string; driverId: string; from: string; to: string; open: boolean };
 const NOTE: Record<StaffAction, string> = { salary: "Salary", bhatta: "Daily allowance", advance: "Advance", bills: "Bills for advance", returned: "Advance returned" };
 const freshIds = (): Ids => ({ trip: recordId(), at: new Date().toISOString(), entries: Array.from({ length: 6 }, () => crypto.randomUUID()) });
-const text = (v: unknown) => (typeof v === "string" ? v : "");
-
-/** The trips on the books, as the reader needs them. */
-function tripsOf(w: Work): TripRow[] {
-  const file = w.file("trips.json") as { trips?: unknown } | null;
-  return (Array.isArray(file?.trips) ? file.trips : []).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
-    .map((x) => ({ id: text(x.id), number: text(x.number), vehicleId: text(x.vehicleId), customerId: text(x.customerId), driverId: text(x.driverId), from: text(x.from), to: text(x.to), open: x.status !== "closed" })).filter((x) => x.id !== "");
-}
 
 export function SpeakPanel() {
   const w = useWork(); const t = useSay();
@@ -111,23 +104,6 @@ export function SpeakPanel() {
   const send = (plans: readonly Planned[], item: Item) => w.push(plans.map((p, i) => newItem(p, { profile: w.profile, id: item.ids.entries[i] ?? crypto.randomUUID(), at: timeOf(item.day, w.today, item.ids.at), now: item.ids.at })));
   const pocketOf = (staffId: string) => w.accounts.find((a) => a.driverId === staffId && staffId !== "")?.id ?? "";
 
-  /** A new trip, written the way the trip form writes it: the record with its number, then its money. */
-  async function createTrip(input: TripInput, item: Item): Promise<LineTrip | string> {
-    let built: ReturnType<typeof buildTrip> | null = null;
-    const ok = await w.change("trips.json", (raw) => {
-      const file = (raw && typeof raw === "object" ? raw : {}) as { nextSeq?: unknown; trips?: unknown }; const list = Array.isArray(file.trips) ? (file.trips as Array<{ id?: string; number?: string } | null>) : [];
-      const at = list.findIndex((x) => x?.id === item.ids.trip); const next = Math.max(1, Math.floor(Number(file.nextSeq) || 1));
-      const seq = at >= 0 ? Number(/(\d+)$/.exec(list[at]?.number ?? "")?.[1]) || next : next;
-      built = buildTrip(input, seq, w.profile, item.ids.trip);
-      return { ...file, nextSeq: at >= 0 ? next : next + 1, trips: at >= 0 ? list.map((x, i) => (i === at ? built?.trip : x)) : [...list, built.trip] };
-    });
-    const made = built as ReturnType<typeof buildTrip> | null;
-    if (!ok || !made) return word(w.lang, "failed");
-    if (made.entries.length > 0 && !(await send(made.entries, item))) return t("The trip is saved, but its money was not. Press Save again.", "Trip save hui, par paisa nahi juda. Phir se Save dabao.", "ट्रिप सेव हुई, पर पैसा नहीं जुड़ा। फिर से सेव दबाएँ।");
-    const paise = "amountPaise" in item ? item.amountPaise ?? 0 : 0;
-    return { id: item.ids.trip, number: String(made.trip.number), vehicleId: input.vehicleId, customerId: input.customerId, driverId: input.driverId, duePaise: input.freightMode === "credit" ? paise : 0, leftPaise: input.freightMode === "later" ? paise : 0 };
-  }
-
   /** One confirmed line. Gives the trip it made, null when written, or the sentence that says what is wrong. */
   async function writeOne(item: Item, trip: LineTrip | null): Promise<LineTrip | string | null> {
     if (!("kind" in item)) return null;
@@ -141,7 +117,7 @@ export function SpeakPanel() {
     if (item.kind === "trip") {
       const input = tripInputOf(item, account); const p = tripProblem(input);
       if (p) return word(w.lang, ({ dates: "pDates", route: "pRoute", freight: "pFreight", creditNeedsCustomer: "chooseCustomer", got: "pGot", account: "pAccount", advance: "pAdvance", advanceNeedsDriver: "pDriver", hireVehicle: "truckNo", hireAmount: "pAmount", hireNow: "pAmount" } as const)[p]);
-      return createTrip(input, item);
+      return createTrip(w, input, item.ids.trip, item.amountPaise, (plans) => send(plans, item));
     }
     if (item.kind === "staff") {
       const person = w.staff.find((s) => s.id === item.party.id); if (!person) return word(w.lang, "failed");
@@ -251,11 +227,12 @@ export function SpeakPanel() {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted">{packId === "transport"
-        ? t("Write the whole trip in one go: the last four digits of the vehicle, from where to where, the freight, then each cost. On a phone, press the mic on the keyboard and say it. Nothing is saved until you press Save.", "Poori trip ek saath likho: gaadi ke aakhri 4 number, kahan se kahan, bhada, phir har kharcha. Phone par keyboard ka mic dabakar bol do. Save dabane tak kuch save nahi hota.", "पूरी ट्रिप एक साथ लिखें: गाड़ी के आख़िरी 4 नंबर, कहाँ से कहाँ, भाड़ा, फिर हर खर्च। फ़ोन पर कीबोर्ड का माइक दबाकर बोल दें। सेव दबाने तक कुछ सेव नहीं होता।")
-        : t("Write it as you would say it: the amount, and what it was for or whose it is. On a phone, press the mic on the keyboard and say it. Nothing is saved until you press Save.", "Jaise bolte ho waise likho: rakam, aur kis cheez ki ya kiski. Phone par keyboard ka mic dabakar bol do. Save dabane tak kuch save nahi hota.", "जैसे बोलते हैं वैसे लिखें: रकम, और किस चीज़ की या किसकी। फ़ोन पर कीबोर्ड का माइक दबाकर बोल दें। सेव दबाने तक कुछ सेव नहीं होता।")}</p>
+        ? t("Write the whole trip in one go: the last four digits of the vehicle, from where to where, the freight, then each cost. Press the mic and say it, or type. Nothing is saved until you press Save.", "Poori trip ek saath likho: gaadi ke aakhri 4 number, kahan se kahan, bhada, phir har kharcha. Mic dabakar bol do, ya likho. Save dabane tak kuch save nahi hota.", "पूरी ट्रिप एक साथ लिखें: गाड़ी के आख़िरी 4 नंबर, कहाँ से कहाँ, भाड़ा, फिर हर खर्च। माइक दबाकर बोल दें, या लिखें। सेव दबाने तक कुछ सेव नहीं होता।")
+        : t("Write it as you would say it: the amount, and what it was for or whose it is. Press the mic and say it, or type. Nothing is saved until you press Save.", "Jaise bolte ho waise likho: rakam, aur kis cheez ki ya kiski. Mic dabakar bol do, ya likho. Save dabane tak kuch save nahi hota.", "जैसे बोलते हैं वैसे लिखें: रकम, और किस चीज़ की या किसकी। माइक दबाकर बोल दें, या लिखें। सेव दबाने तक कुछ सेव नहीं होता।")}</p>
       <textarea value={said} onChange={(e) => { setSaid(e.target.value); setMsg(null); }} rows={3} maxLength={1000} placeholder={example} aria-label={t("What happened", "Kya hua", "क्या हुआ")} className={`${field} min-h-24 py-3`} data-testid="speak-text" />
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={understand} disabled={said.trim() === "" || busy} className={`${primary} min-h-12 px-6`} data-testid="speak-understand">{t("Understand", "Samjho", "समझें")}</button>
+        <HearInto lang={w.lang} text={said} onText={(x) => { setSaid(x.slice(0, 1000)); setMsg(null); }} />
         {pending.length > 0 ? <ListenButton what={heard} lang={w.lang} /> : null}
       </div>
       {items.map((item) => {
@@ -309,18 +286,27 @@ export function SpeakPanel() {
   );
 }
 
-/** The way in: one button, on the trips page and on a business's home. */
-export function SpeakEntry() {
-  const w = useWork(); const t = useSay(); const [open, setOpen] = useState(false);
-  if (!isBusiness(w.profile)) return null;
-  const title = t("Say it and it is written", "Bol ke likho", "बोलकर लिखें");
+/**
+ * The two ways, as on the app's Home: AQVIK asks one thing at a time and hears the answer, or everything is
+ * written in one line. `trip`: on the Trips page the conversation starts with a new trip.
+ */
+export function SpeakEntry({ trip = false }: { trip?: boolean }) {
+  const w = useWork(); const t = useSay(); const [open, setOpen] = useState<"" | "talk" | "line">("");
+  const business = isBusiness(w.profile); const fleet = w.profile.packId === "transport";
+  const talk = trip ? t("Make a trip by talking", "Baat karke trip banao", "बात करके ट्रिप बनाएँ") : t("Write by talking", "Bolkar likho", "बोलकर लिखें"); const line = t("Write in one line", "Ek line mein likho", "एक लाइन में लिखें");
   return <>
-    <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-left" data-testid="speak-open">
-      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Mic className="size-5" /></span>
-      <span className="grid"><span className="font-medium">{title}</span><span className="text-sm text-muted">{w.profile.packId === "transport"
-        ? t("A whole trip with its costs, in one line", "Poori trip aur uske kharche, ek line mein", "पूरी ट्रिप और उसके खर्च, एक लाइन में")
-        : t("Sales, expenses and udhaar, in one line", "Bikri, kharcha aur udhaar, ek line mein", "बिक्री, खर्च और उधार, एक लाइन में")}</span></span>
-    </button>
-    {open ? <Sheet title={title} onClose={() => setOpen(false)} wide><SpeakPanel /></Sheet> : null}
+    <div className={`grid gap-3 ${business ? "sm:grid-cols-[3fr_2fr]" : ""}`}>
+      <button type="button" onClick={() => setOpen("talk")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-primary/50 bg-primary/10 px-4 py-3 text-left" data-testid="talk-open">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-black"><Mic className="size-5" /></span>
+        <span className="grid min-w-0"><span className="font-medium">{talk}</span><span className="text-sm text-muted">{t("AQVIK asks one thing at a time; just answer", "AQVIK ek-ek karke poochega, aap bas jawab do", "AQVIK एक-एक करके पूछेगा, आप बस जवाब दें")}</span></span>
+      </button>
+      {business ? <button type="button" onClick={() => setOpen("line")} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-left" data-testid="speak-open">
+        <span className="grid min-w-0"><span className="font-medium">{line}</span><span className="text-sm text-muted">{fleet
+          ? t("A whole trip with its costs, together", "Poori trip aur uske kharche, ek saath", "पूरी ट्रिप और उसके खर्च, एक साथ")
+          : t("Sales, expenses and udhaar, together", "Bikri, kharcha aur udhaar, ek saath", "बिक्री, खर्च और उधार, एक साथ")}</span></span>
+      </button> : null}
+    </div>
+    {open === "talk" ? <Sheet title={talk} onClose={() => setOpen("")} wide><Talk start={trip ? "trip" : null} /></Sheet> : null}
+    {open === "line" ? <Sheet title={line} onClose={() => setOpen("")} wide><SpeakPanel /></Sheet> : null}
   </>;
 }

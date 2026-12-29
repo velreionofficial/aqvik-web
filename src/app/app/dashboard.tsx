@@ -551,7 +551,7 @@ export function Dashboard() {
 
       {record ? record : <>
       {shown === "Overview" ? (<>{tabs.includes("Trips") ? <DriverNotices /> : null}
-        {isBusiness(active) ? <SpeakEntry key={`say-${active.id}`} /> : null}
+        <SpeakEntry key={`say-${active.id}`} />
         <HomePage key={active.id} owed={owed} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
           file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onMake={(t) => openTab(t, "", true)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} setup={isBusiness(active) ? <Setup key={active.id} profileId={active.id} steps={[
             { k: "business", done: Boolean(business.legalName || business.tradeName || business.address || business.phone), go: () => openTab("Business") }, { k: "account", done: myAccounts.some((a) => !a.driverId), go: () => openTab("Accounts") },
@@ -569,7 +569,7 @@ export function Dashboard() {
 
       {shown === "Trips" ? (
         <div className="grid gap-6">
-        <SpeakEntry key={`say-${active.id}`} />
+        <SpeakEntry key={`say-${active.id}`} trip />
         <NewForm key={`new-${active.id}`} label={word(lang, "newTrip")} start={making === "Trips" || trips.length === 0}><Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel></NewForm>
         <OwnersDue />
         <TripsBoard key={active.id} trips={trips} vehicles={vehicles} />
