@@ -103,7 +103,7 @@ export function tripSheets(trips: readonly TripFacts[], entries: readonly TripEn
     for (const e of [...(mine.get(trip.id) ?? [])].sort((a, b) => a.at.localeCompare(b.at))) {
       const line: TripLine = { id: e.id, day: e.day, what: e.what, note: e.note, account: e.account, paise: e.paise };
       const khata = e.type === "lend" || e.type === "borrow" || e.type === "lend_repayment" || e.type === "borrow_repayment";
-      if (khata && !e.moved) { if (e.type === "lend") { creditPaise += e.paise; income.push(line); } } else if (IN.has(e.type)) { income.push(line); } else if (OUT.has(e.type)) { expense.push(line); }
+      if (khata && !e.moved) { if (e.type === "lend") { creditPaise += e.paise; income.push(line); } else if (e.type === "borrow" && valueOf(e.tags, "veh:")) { expense.push(line); } } else if (IN.has(e.type)) { income.push(line); } else if (OUT.has(e.type)) { expense.push(line); }
     }
     const sum = (l: readonly TripLine[]) => l.reduce((s, x) => s + x.paise, 0);
     const earnedPaise = sum(income); const spentPaise = sum(expense); const profitPaise = earnedPaise - spentPaise - trip.hireDuePaise;

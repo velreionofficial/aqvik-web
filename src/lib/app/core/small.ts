@@ -28,7 +28,7 @@ export function foldRowsBy<R extends VehicleRow>(rows: readonly R[], keyOf: (row
         const amount = Number(row.amount) || 0;
         const cashMoved = !CREDIT_CAPABLE.has(row.type) || Boolean(row.accountId);
         if (!cashMoved) {
-            if (row.type === "lend") { target.creditPaise += amount; }
+            if (row.type === "lend") { target.creditPaise += amount; } else if (row.type === "borrow" && (row.tags ?? "").split(",").some((t) => t.trim().startsWith("veh:"))) { target.outPaise += amount; }
             continue;
         }
         if (INFLOW.has(row.type)) { target.inPaise += amount; }

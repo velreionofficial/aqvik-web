@@ -60,3 +60,9 @@ test("S122: toll the owner paid leaves his account, and the khalasi's daily mone
   const p = costPlans([{ category: "Vehicle / Toll", categoryId: "x", amount: 100, note: "", accountId: "SBI" }, { category: "Vehicle / Diesel & fuel", categoryId: "x", amount: 200, note: "", accountId: "P" }, { category: "Vehicle / Driver daily allowance", categoryId: "x", amount: 300, note: "", accountId: "P", staffId: "k" }], "P", T1, "d", "P");
   assert.deepEqual(p.map((x) => [x.accountId, x.tags.filter((t) => /^(staff|pay|trip):/.test(t))]), [["SBI", ["trip:t1"]], ["P", ["trip:t1", "staff:d"]], ["P", ["trip:t1", "staff:k", "pay:bhatta"]]]);
 });
+
+test("S143: diesel on udhaar is the truck's cost once, and paying the pump is not a second one", () => {
+  const row = (type: string, amount: number, accountId: string | null, tags: string[]) => ({ id: type, type, amount, accountId, tags, occurredAt: "2026-12-10T08:00:00.000Z" }) as never;
+  const m = vehicleMoney([row("lend", 5000, null, ["veh:V"]), row("borrow", 900, null, ["veh:V"]), row("borrow_repayment", 900, "a", []), row("borrow", 70, null, [])], "V");
+  assert.deepEqual([m.outPaise, m.profitPaise], [900, 4100]);
+});

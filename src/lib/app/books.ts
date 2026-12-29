@@ -38,7 +38,7 @@ export function labelMoney(entries: readonly BookEntry[], tag: string): LabelMon
   for (const e of entries) {
     if (!tagsOf(e.tags).includes(tag)) continue;
     out.rows.push(e);
-    if (CREDIT.has(e.type) && !e.accountId) { if (e.type === "lend") out.creditPaise += paise(e); } else if (INFLOW.has(e.type)) out.inPaise += paise(e); else if (OUTFLOW.has(e.type)) out.outPaise += paise(e);
+    if (CREDIT.has(e.type) && !e.accountId) { if (e.type === "lend") out.creditPaise += paise(e); /* S143: taken for a truck on udhaar (diesel, a tyre) is its cost that day; paying for it later names no truck. */ else if (e.type === "borrow" && tagsOf(e.tags).some((t) => t.startsWith("veh:"))) out.outPaise += paise(e); } else if (INFLOW.has(e.type)) out.inPaise += paise(e); else if (OUTFLOW.has(e.type)) out.outPaise += paise(e);
   }
   return out;
 }
