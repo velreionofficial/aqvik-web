@@ -7,7 +7,7 @@ import { ArrowLeftRight, Pencil, Printer, Trash2 } from "lucide-react";
 import { billTotalPaise, linePaise } from "@/lib/app/billPrint";
 import { ofTrip } from "@/lib/app/driverCash";
 import type { OParty } from "@/lib/app/overview";
-import { formatRupees, isBusiness, profileName, type PackId } from "@/lib/app/profiles";
+import { formatRupees, isBusiness, OFFERED, profileName, type PackId } from "@/lib/app/profiles";
 import type { SafeBill } from "@/lib/app/safe";
 import { billAdjust, billInputs, billLines, inputPaise, recordId, removeItem, withRecord, type BillInput } from "@/lib/app/writes";
 import { word } from "@/lib/app/words";
@@ -132,7 +132,8 @@ export function TransferButton({ from }: { from: string }) {
 const PACKS: readonly PackId[] = ["transport", "dairy", "kirana", "thela", "medical", "mobile", "garment", "hardware", "dhaba", "wholesale", "contractor", "gym", "coaching", "rental", "farmer", "driver", "hotel", "events", "jeweller", "aadhat", "service", "maker", "freelance", "general"];
 export function AddBusiness({ taken, onSave, onDone }: { taken: readonly PackId[]; onSave: (pack: PackId, name: string, details: Business) => Promise<string | null>; onDone: () => void }) {
   const w = useWork(); const t = useSay(); const more = (v: Record<string, string>) => v.more === "1";
-  const left = PACKS.filter((p) => !taken.includes(p) && isBusiness({ id: "", packId: p }));
+  const left = PACKS.filter((p) => OFFERED.includes(p) && !taken.includes(p) && isBusiness({ id: "", packId: p }));
+  if (left.length === 0) return <p className="text-sm text-muted">{t("Every kind of business offered now is already added.", "Abhi jo business milte hain, sab jud chuke hain.", "अभी जो कारोबार मिलते हैं, सब जुड़ चुके हैं।")}</p>;
   return <ActionForm onDone={onDone} fields={[{ k: "pack", label: word(w.lang, "businessKind"), type: "select", wide: true, options: left.map((p) => [p, profileName({ id: "", packId: p })] as const) }, { k: "name", label: t("Company or business name", "Company ya business ka naam", "कंपनी या कारोबार का नाम"), optional: true, wide: true },
     { k: "more", label: t("Add address, phone and GST now (for bills)", "Pata, phone aur GST abhi bharein (bill ke liye)", "पता, फ़ोन और जीएसटी अभी भरें (बिल के लिए)"), type: "check" },
     { k: "legalName", label: t("Owner's name", "Malik ka naam", "मालिक का नाम"), optional: true, show: more }, { k: "phone", label: t("Phone", "Phone", "फ़ोन"), type: "phone", optional: true, show: more }, { k: "address", label: t("Address", "Pata", "पता"), optional: true, wide: true, show: more }, { k: "gstin", label: "GSTIN", optional: true, wide: true, show: more }]}

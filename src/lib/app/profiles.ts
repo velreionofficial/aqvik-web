@@ -10,6 +10,8 @@ export interface Profile { id: string; packId: PackId; name?: string; hidden?: b
 
 const BUSINESS: readonly PackId[] = ["kirana", "thela", "transport", "general", "freelance", "service", "maker", "dairy", "contractor", "medical", "mobile", "garment", "dhaba", "wholesale", "hardware", "gym", "coaching", "rental", "farmer", "driver", "hotel", "events", "jeweller", "aadhat"];
 const LEGACY = ["personal", "business"];
+/** The kinds offered to a new choice, as in the app (S147): the finished ones. A profile a person already has keeps working. */
+export const OFFERED: readonly PackId[] = ["salaried", "transport", "dairy"];
 export const SHOP_TAG = "book:shop";
 export const PROFILE_TAG_PREFIX = "prof:";
 
