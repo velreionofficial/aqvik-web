@@ -13,7 +13,7 @@ import { formatRupees, isBusiness, profileName, type Profile } from "@/lib/app/p
 import { dayOf, lastMonths, monthTrend } from "@/lib/app/report";
 import { spokenOverview } from "@/lib/app/spoken";
 import type { Tab } from "@/lib/app/tabs";
-import { changeWord, dayWord, monthWord, needWord, people, remindText, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
+import { rentNote, changeWord, dayWord, monthWord, needWord, people, remindText, typeWord, word, type Lang, type WordKey } from "@/lib/app/words";
 import { EntryForm, field, type EntrySource, type EntryStart } from "./entry";
 import { ListenButton } from "./listen";
 
@@ -118,12 +118,12 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
   // Goods given on credit moved no money: no plus or minus.
   const neutral = e.type === "transfer" || ((e.type === "lend" || e.type === "borrow") && !e.accountId);
   const category = categoryName(e.categoryId);
-  const forWhat = category ? categoryLabel(category, lang === "hi") : "";
+  const forWhat = category ? categoryLabel(category, lang) : "";
   const who = e.borrowLendId || tagValue(e.tags, "cust:") || "";
   const whoName = (who && (names?.get(who) ?? look?.person(who))) || "";
-  const bought = readQty(e.note);
-  const title = (bought && forWhat) || (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || e.note || forWhat || typeWord(lang, e.type);
-  const under = [typeWord(lang, e.type), title !== forWhat ? forWhat : "", e.note && title !== e.note ? e.note : ""].filter((x) => x && x !== title).join(" · ");
+  const bought = readQty(e.note); const said = rentNote(e.note, lang);
+  const title = (bought && forWhat) || (e.borrowLendId && who !== owner && whoName) || (e.borrowLendId && who === owner ? typeWord(lang, e.type) : "") || said || forWhat || typeWord(lang, e.type);
+  const under = [typeWord(lang, e.type), title !== forWhat ? forWhat : "", said && title !== said ? said : ""].filter((x) => x && x !== title).join(" · ");
   const vehicle = tagValue(e.tags, "veh:"); const trip = tagValue(e.tags, "trip:"); const crew = tagValue(e.tags, "staff:");
   const photoCount = look?.photoCount(e.id) ?? 0;
   const Icon = inside ? ArrowDownLeft : ArrowUpRight;
@@ -144,7 +144,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
     <li className="border-t border-hairline first:border-0">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-white/[0.02]">
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"><Icon className={`size-4 ${neutral ? "text-muted" : inside ? "text-emerald-400" : "text-orange-400"}`} /></span>
-        <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-sm"><span className="truncate">{title}</span>{photoCount > 0 ? <Camera role="img" aria-label={`${w("photo")}: ${photoCount}`} className="size-3.5 shrink-0 text-muted-dim" /> : null}</span><span className="block truncate text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</span></span>
+        <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 text-sm"><span className="truncate">{title}</span>{photoCount > 0 ? <Camera role="img" aria-label={`${w("photo")}: ${photoCount}`} className="size-3.5 shrink-0 text-muted-dim" /> : null}</span><span className="line-clamp-2 text-xs text-muted">{dayWord(lang, dayOf(e.occurredAt))}{under ? ` · ${under}` : ""}</span></span>
         <span className="shrink-0 text-right text-sm font-medium tabular-nums">{neutral ? "" : inside ? "+" : "−"}{formatRupees(e.amount)}{right}</span>
         <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-muted-dim transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
@@ -167,7 +167,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
 
 export interface HomeProps {
   lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; /** Staff the owner owes: salary, or their own money spent. */ owed: OParty[]; accounts: ReadonlyArray<{ driverId?: string; id: string; name: string; currentBalance: number }>;
-  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void; /** The first steps of a new business; null when they are done. */ setup: ReactNode;
+  file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; /** Straight to that page's new form. */ onMake: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void; /** The first steps of a new business; null when they are done. */ setup: ReactNode;
 }
 /** The pages where something can be made on the website, as buttons on Home. */
 const MAKE: ReadonlyArray<[Tab, WordKey]> = [["Trips", "newTrip"], ["Bills", "makeBill"], ["Job cards", "newJob"], ["Client work", "newWork"], ["Sites", "markHazri"], ["Attendance", "markHazri"]];
@@ -223,7 +223,7 @@ export function HomePage(p: HomeProps) {
         ))}
       </div>
 
-      {makes.length > 0 ? <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">{makes.map(([t, k]) => <button key={t} type="button" onClick={() => p.onTab(t)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface px-4 text-sm hover:bg-surface-raised"><Plus aria-hidden="true" className="size-4 text-primary" />{w(k)}</button>)}</div> : null}
+      {makes.length > 0 ? <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">{makes.map(([t, k]) => <button key={t} type="button" onClick={() => p.onMake(t)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface px-4 text-sm hover:bg-surface-raised"><Plus aria-hidden="true" className="size-4 text-primary" />{w(k)}</button>)}</div> : null}
 
       {p.setup}
       {p.accounts.length === 0 && !p.setup ? <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/50 bg-primary/10 p-4 text-sm"><span className="min-w-0 flex-1 basis-60">{w("firstAccount")}</span><button type="button" onClick={() => p.onTab("Accounts")} className="min-h-11 rounded-xl bg-primary px-4 font-medium text-black">{w("addAccount")}</button></div> : null}
@@ -265,7 +265,7 @@ export function HomePage(p: HomeProps) {
           <Panel title={w("spent")}>
             {spent.length === 0 ? <Empty>{w("noSpend")}</Empty> : (
               <ul className="grid gap-3">{spent.map((x) => (
-                <li key={x.name ?? ""} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 truncate">{x.name ? categoryLabel(x.name, lang === "hi") : w("other")}</span><span className="shrink-0 tabular-nums">{whole(x.paise)}</span></div>
+                <li key={x.name ?? ""} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 truncate">{x.name ? categoryLabel(x.name, lang) : w("other")}</span><span className="shrink-0 tabular-nums">{whole(x.paise)}</span></div>
                   <div aria-hidden="true" className="mt-1.5 h-1.5 rounded-full bg-white/[0.06]"><div className="h-full rounded-full" style={{ width: `${Math.max(2, (x.paise / spentAll) * 100)}%`, background: OUT }} /></div></li>
               ))}</ul>
             )}
@@ -321,6 +321,19 @@ export function EntriesPage({ lang, title, entries, parties, partial, onNew }: {
     </div>
   );
 }
+/**
+ * S138: a form is behind its button until it is wanted, so the page opens on what is already there. `start` opens it
+ * at once: it was asked for by name on Home, or there is nothing yet to show.
+ */
+export function NewForm({ label, start, children }: { label: string; start: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
+  return open ? <>{children}</> : (
+    <button type="button" onClick={() => setOpen(true)} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 font-medium text-background sm:w-auto sm:justify-self-start">
+      <Plus aria-hidden="true" className="size-4" />{label}
+    </button>
+  );
+}
+
 export function Heading({ title, action }: { title: string; action?: ReactNode }) {
   return <div className="flex min-h-11 items-center justify-between gap-3"><h1 className="text-xl font-semibold sm:text-2xl">{title}</h1>{action}</div>;
 }

@@ -7,7 +7,7 @@
 import { ACCOUNT_WORDS } from "./core/accountWords.ts";
 import { accountHtml, type Account, type AccountPaper, type Load } from "./core/account.ts";
 import { inPdf, ownLines } from "./pdfText.ts";
-import { formatRupees } from "./profiles.ts";
+import { paperRupees } from "./profiles.ts";
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 const day = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : esc(iso));
@@ -56,7 +56,7 @@ td{border:1px solid #c9d1de;padding:6px 8px}td:first-child{width:32%;color:#4b55
 </style></head><body>
 <div class="top"><div><h1>${esc(name)}</h1><div>${esc(business.address)}</div><div>${business.gstin ? `GSTIN ${esc(business.gstin)}` : ""} ${business.phone ? `${business.gstin ? "· " : ""}${esc(business.phone)}` : ""}</div></div>
 <div><b>Trip:</b> ${esc(t.number)}<br><b>Date:</b> ${day(t.date)}${inPdf(t.customer) ? `<br><b>Customer:</b> ${esc(t.customer)}` : ""}</div></div>
-<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}${t.freightPaise > 0 ? `<tr class="sum"><td>Freight</td><td>${formatRupees(t.freightPaise)}</td></tr>` : ""}</table>
+<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}${t.freightPaise > 0 ? `<tr class="sum"><td>Freight</td><td>${paperRupees(t.freightPaise)}</td></tr>` : ""}</table>
 <p style="margin-top:40px">For ${esc(name)}<br>Authorised signatory</p>
 <div class="foot">Made with <b style="color:#0b2a5b;letter-spacing:2px">AQVIK</b> · free money &amp; business app · aqvik.com</div>
 <button onclick="window.print()">Print / Save as PDF</button>

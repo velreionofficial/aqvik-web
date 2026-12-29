@@ -30,7 +30,7 @@ import { TripsBoard } from "./tripReport";
 import { settleDues, tripSheets, type DueLeft, type Paid, type TripSheet } from "@/lib/app/core/tripBook";
 import { tripEntries, tripFacts } from "@/lib/app/tripInput";
 import { AccountPage, LabelPage, TripPage, VehiclePage, VehiclesPage } from "./details";
-import { EntriesPage, Heading, HomePage, LookContext, Open, Panel, PeoplePage, type DetailKind, type Look } from "./home";
+import { EntriesPage, Heading, HomePage, LookContext, NewForm, Open, Panel, PeoplePage, type DetailKind, type Look } from "./home";
 import { accountRows, ReportsPage } from "./reports";
 import { PersonPage } from "./person";
 import { AddBusiness, BillActions, EditBill, EditPerson, TransferButton, TripActions } from "./changes";
@@ -181,6 +181,8 @@ export function Dashboard() {
   };
   const { business: activeId, tab, kind, id: openId, billFor } = nav;
   const [opened, setOpened] = useState(false);
+  /** The page whose new form was asked for by name on Home. */
+  const [making, setMaking] = useState<Tab | "">("");
   const [lang, setLangState] = useState<Lang>("en");
   const [writing, setWriting] = useState<EntryStart | null>(null);
   useEffect(() => { try { setLangState(langFrom(window.localStorage.getItem(LANG_KEY))); } catch { /* private mode: English */ } }, []);
@@ -304,7 +306,7 @@ export function Dashboard() {
     ) : <Opening label={word(lang, "loading")} />;
   }
 
-  const openTab = (t: Tab, customer = "") => go({ tab: t, billFor: customer });
+  const openTab = (t: Tab, customer = "", make = false) => { setMaking(make ? t : ""); go({ tab: t, billFor: customer }); };
   const open = (k: DetailKind, id: string) => go({ tab: shown, kind: k, id });
   const openPerson = (id: string) => open("person", id);
   // Back to where the person came from; opened straight from a link, back to the page it belongs to.
@@ -468,7 +470,7 @@ export function Dashboard() {
   let tripBookMade: { sheets: TripSheet[]; paid: Paid[]; dues: DueLeft[] } | null = null;
   function tripBook() {
     if (tripBookMade) return tripBookMade;
-    const rows = tripEntries(myEntries, (id) => accounts.find((a) => a.id === id)?.name ?? "", lang === "hi"); const raw = new Map(fileList(tripsDoc?.body, "trips").map((x) => [(x as { id?: string } | null)?.id ?? "", x]));
+    const rows = tripEntries(myEntries, (id) => accounts.find((a) => a.id === id)?.name ?? "", lang); const raw = new Map(fileList(tripsDoc?.body, "trips").map((x) => [(x as { id?: string } | null)?.id ?? "", x]));
     tripBookMade = { sheets: tripSheets(trips.map((t) => tripFacts(t, raw.get(t.id), truck, person)), rows, today), ...settleDues(rows, Object.fromEntries(trips.map((t) => [t.number, t.id]))) };
     return tripBookMade;
   }
@@ -543,7 +545,7 @@ export function Dashboard() {
       {shown === "Overview" ? (<>
         {isBusiness(active) ? <SpeakEntry key={`say-${active.id}`} /> : null}
         <HomePage key={active.id} owed={owed} lang={lang} profile={active} today={today} entries={myEntries} parties={partiesHere} staffIds={staffIds} accounts={myAccounts}
-          file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} setup={isBusiness(active) ? <Setup key={active.id} profileId={active.id} steps={[
+          file={(name) => doc(folder, name)?.body} partial={partial} businessName={ownName} source={source} tabs={tabs} onTab={(t) => openTab(t)} onMake={(t) => openTab(t, "", true)} onEntry={setWriting} onPerson={openPerson} onAccount={(id) => open("account", id)} setup={isBusiness(active) ? <Setup key={active.id} profileId={active.id} steps={[
             { k: "business", done: Boolean(business.legalName || business.tradeName || business.address || business.phone), go: () => openTab("Business") }, { k: "account", done: myAccounts.some((a) => !a.driverId), go: () => openTab("Accounts") },
             ...(tabs.includes("Vehicles") ? [{ k: "vehicle" as const, done: vehicles.length > 0, go: () => openTab("Vehicles") }] : []), { k: "people", done: partiesHere.some((p) => !staffIds.has(p.id)), go: () => openTab("Customers") }]} /> : null} />
       </>) : shown === "Entries" ? (
@@ -560,7 +562,7 @@ export function Dashboard() {
       {shown === "Trips" ? (
         <div className="grid gap-6">
         <SpeakEntry key={`say-${active.id}`} />
-        <Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel>
+        <NewForm key={`new-${active.id}`} label={word(lang, "newTrip")} start={making === "Trips" || trips.length === 0}><Panel title={word(lang, "newTrip")}><TripForm key={active.id} trip={null} vehicles={vehicles} onDone={() => undefined} /></Panel></NewForm>
         <OwnersDue />
         <TripsBoard key={active.id} trips={trips} vehicles={vehicles} />
         </div>
@@ -568,8 +570,10 @@ export function Dashboard() {
 
       {shown === "Bills" ? (
         <div className="grid gap-6">
+        <NewForm key={`new-${active.id}-${billFor}`} label={word(lang, "makeBill")} start={making === "Bills" || billFor !== "" || bills.length === 0}>
         <AddBill key={`${active.id}-${billFor}`} lang={lang} start={billFor} profile={active} customers={myParties.filter((p) => !staffIds.has(p.id))} file={billsDoc?.body} rev={billsDoc?.rev ?? 0} folder={folder} onDone={load}
           trips={trips} vehicles={vehicles} addPerson={addPerson} onPrint={(b) => openPrint(billPaper(b))} />
+        </NewForm>
         <Panel title={`${word(lang, "supplyBills")} (${bills.length})`}>
           {bills.length === 0 ? <p className="py-3 text-sm text-muted">{word(lang, "noBills")}</p> : <ul>
             {bills.slice().reverse().map((b) => (
@@ -1208,6 +1212,7 @@ function Godowns({ file, products }: { file: unknown; products: unknown }) {
 function PfEsiCard({ staff, marksFile, settingsFile, businessName }: {
   staff: Array<{ id: string; name: string; salary?: string }>; marksFile: unknown; settingsFile: unknown; businessName: string;
 }) {
+  const say = useSay();
   const today = localToday();
   const months = lastMonths(today, 12);
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -1217,8 +1222,8 @@ function PfEsiCard({ staff, marksFile, settingsFile, businessName }: {
   if (staff.length === 0) return null;
   if (covered.length === 0) {
     return (
-      <Card title="PF and ESI">
-        <p className="text-sm text-muted">No worker is under PF or ESI. If your business is covered, open Staff → PF and ESI sheet in the AQVIK app and switch each covered worker on: the month&apos;s sheet then shows here too.</p>
+      <Card title={say("PF and ESI", "PF aur ESI", "PF और ESI")}>
+        <p className="text-sm text-muted">{say("No worker is under PF or ESI. If your business is covered, open Staff, then PF and ESI sheet in the AQVIK app and switch each covered worker on: the month's sheet then shows here too.", "Abhi kisi worker par PF ya ESI chalu nahi. Aapke business par lagta hai to AQVIK app mein Staff, phir PF / ESI sheet kholo aur us worker ko chalu karo. Mahine ki sheet yahan bhi dikhegi.", "अभी किसी कर्मचारी पर PF या ESI चालू नहीं। आपके व्यापार पर लगता है तो AQVIK ऐप में स्टाफ़, फिर PF / ESI शीट खोलें और उस कर्मचारी को चालू करें। महीने की शीट यहाँ भी दिखेगी।")}</p>
       </Card>
     );
   }

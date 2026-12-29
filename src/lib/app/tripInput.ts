@@ -7,14 +7,14 @@ import { rupeesToPaise } from "./profiles.ts";
 import { dayOf } from "./report.ts";
 
 /** An expense under "Other" is called what the person called it. */
-export function whatOf(category: string | null, note: string, hindi: boolean): { what: string; note: string } {
+export function whatOf(category: string | null, note: string, lang: "en" | "hn" | "hi"): { what: string; note: string } {
   const own = note.trim();
   if (!category || (category === "Other Expense" && own)) return { what: own, note: "" };
-  return { what: categoryLabel(category, hindi), note: own };
+  return { what: categoryLabel(category, lang), note: own };
 }
-export const tripEntries = (entries: readonly OEntry[], account: (id: string) => string, hindi: boolean): TripEntry[] => entries.map((e) => ({
+export const tripEntries = (entries: readonly OEntry[], account: (id: string) => string, lang: "en" | "hn" | "hi"): TripEntry[] => entries.map((e) => ({
   id: e.id, type: e.type, paise: Math.max(0, Math.round(Number(e.amount) || 0)), moved: Boolean(e.accountId), party: e.borrowLendId ?? "", tags: tagsOf(e.tags),
-  at: e.occurredAt, day: dayOf(e.occurredAt), account: e.accountId ? account(e.accountId) : "", ...whatOf(categoryName(e.categoryId), e.note ?? "", hindi),
+  at: e.occurredAt, day: dayOf(e.occurredAt), account: e.accountId ? account(e.accountId) : "", ...whatOf(categoryName(e.categoryId), e.note ?? "", lang),
 }));
 type Row = { id: string; number: string; date: string; endDate: string; status: string; vehicleId: string; customerId: string; customerName: string; driverId: string; khalasiId: string; from: string; to: string; material: string; quantity: string; unit: string; rate: string; freight: string; rst: string; challan: string; hired?: string };
 export const tripFacts = (t: Row, raw: unknown, vehicle: (id: string) => string, person: (id: string) => string): TripFacts => ({

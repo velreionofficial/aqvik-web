@@ -37,7 +37,7 @@ test("S109: categories have the app's ids and can be said in Hindi", () => {
   assert.equal(categoryName("expense-food-dining"), "Food & Dining");
   assert.equal(categoryName("expense-vehicle-battery"), "Vehicle battery");
   assert.equal(categoryName("3f2a-custom"), null);
-  for (const n of ALL_NAMES) assert.match(categoryLabel(n, true), /[\u0900-\u097F]/, n);
+  for (const n of ALL_NAMES) assert.match(categoryLabel(n, "hi"), /[\u0900-\u097F]/, n);
   for (const id of ["transport", "dairy", "kirana", "rental", "salaried", "hotel"] as PackId[]) for (const k of ["income", "expense"] as const) assert.ok(categoriesFor(id, k).length >= 2);
 });
 

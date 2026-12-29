@@ -57,7 +57,7 @@ test("S113: home offers the app's whole list in groups; a trade its own, with wh
   const home = categoryGroups("salaried", "expense");
   for (const n of ["Food & Dining", "Groceries", "Transport", "Home", "Family", "Pets", "Travel"]) assert.ok(home.some((g) => g.name === n), n);
   assert.ok(!home.some((g) => g.name === "Vehicle" || g.name === "Farming"));
-  assert.ok(categoryGroups("transport", "expense")[0]?.items.some((x) => categoryLabel(x.name, false) === "Material / stock bought"));
+  assert.ok(categoryGroups("transport", "expense")[0]?.items.some((x) => categoryLabel(x.name, "en") === "Material / stock bought"));
   const made = newCategory("  Police  chai ", "transport", "expense", "r1");
   assert.deepEqual(made, { id: "expense-u-vehicle-police-chai-r1", name: "Vehicle / Police chai", existing: false });
   addOwnCategory({ id: made!.id, name: made!.name, kind: "expense" });

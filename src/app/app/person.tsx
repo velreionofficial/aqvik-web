@@ -34,7 +34,7 @@ export function PersonPage(p: PersonProps) {
   const trips = p.trips.slice().sort((a, b) => b.date.localeCompare(a.date));
   const bills = p.bills.slice().reverse();
   const [show, setShow] = useState(50);
-  const detail = (e: OEntry) => { const c = categoryName(e.categoryId); return e.note || (c ? categoryLabel(c, lang === "hi") : ""); };
+  const detail = (e: OEntry) => { const c = categoryName(e.categoryId); return e.note || (c ? categoryLabel(c, lang) : ""); };
   const print = () => p.onPrint(hisaabHtml({
     person: person.name, phone: person.phone, business: p.businessName, address: p.business.address, netPaise: net, older: h.olderPaise,
     words: { title: w("hisaab"), date: w("date"), detail: w("detail"), gave: w("lent"), got: w("back"), due: w("dueAfter"), older: w("older"), print: w("print") },

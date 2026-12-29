@@ -12,7 +12,7 @@ const box = "h-11 w-full min-w-0 rounded-xl border border-hairline-strong bg-bac
 export const TYPED = "+new";
 
 export function CategoryField({ lang, packId, kind, value, typed, onValue, onTyped, current }: { lang: Lang; packId: PackId; kind: Flow; value: string; typed: string; onValue: (v: string) => void; onTyped: (v: string) => void; /** What an entry being corrected already has, when the list does not. */ current?: { id: string; label: string } }) {
-  const hi = lang === "hi"; const groups = categoryGroups(packId, kind); const ids = new Set(groups.flatMap((g) => g.items.map((x) => x.id)));
+  const groups = categoryGroups(packId, kind); const ids = new Set(groups.flatMap((g) => g.items.map((x) => x.id)));
   return (
     <div className="grid gap-2">
       <label className="grid gap-1.5 text-sm text-muted">{word(lang, "forWhat")}
@@ -21,8 +21,8 @@ export function CategoryField({ lang, packId, kind, value, typed, onValue, onTyp
           <option value={TYPED}>{word(lang, "ownKind")}</option>
           {current && !ids.has(current.id) ? <option value={current.id}>{current.label}</option> : null}
           {groups.map((g) => {
-            const items = g.items.map((x) => <option key={x.id} value={x.id}>{categoryLabel(x.name, hi)}</option>);
-            return g.name === "" ? items : <optgroup key={g.name} label={g.name === "own" ? word(lang, "ownKinds") : categoryLabel(g.name, hi)}>{items}</optgroup>;
+            const items = g.items.map((x) => <option key={x.id} value={x.id}>{categoryLabel(x.name, lang)}</option>);
+            return g.name === "" ? items : <optgroup key={g.name} label={g.name === "own" ? word(lang, "ownKinds") : categoryLabel(g.name, lang)}>{items}</optgroup>;
           })}
         </select>
       </label>

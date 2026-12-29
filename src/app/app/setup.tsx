@@ -34,7 +34,7 @@ export function Setup({ profileId, steps }: { profileId: string; steps: Readonly
 type Key = "tradeName" | "legalName" | "phone" | "address" | "gstin" | "bankName" | "accountNumber" | "ifsc" | "upiId";
 export function BusinessForm({ current, onSave }: { current: Business; onSave: (form: Business) => Promise<boolean> }) {
   const t = useSay(); const w = useWork(); const [saved, setSaved] = useState(false);
-  const f = (k: Key, label: string, more: Partial<Field> = {}): Field => ({ k, label, optional: true, ...more });
+  const f = (k: Key, label: string, more: Partial<Field> = {}): Field => ({ k, label, optional: true, quiet: true, ...more });
   const own = t("Printed on bills, so customers know where to pay.", "Bill par chhapega, taki customer ko pata ho paisa kahan bhejna hai.", "बिल पर छपेगा, ताकि ग्राहक को पता हो पैसा कहाँ भेजना है।");
   return (
     <Panel className="max-w-2xl">

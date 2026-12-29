@@ -10,6 +10,7 @@
  * The reading is the app's (lib/app/core/fleetSpeak): rules that run here in
  * the browser. No model, and what is typed is sent nowhere to be understood.
  */
+import { Mic } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { buildTrip, tripProblem, type TripInput } from "@/lib/app/business";
@@ -43,7 +44,7 @@ function tripsOf(w: Work): TripRow[] {
 }
 
 export function SpeakPanel() {
-  const w = useWork(); const t = useSay(); const hindi = w.lang === "hi";
+  const w = useWork(); const t = useSay();
   const packId = w.profile.packId ?? ""; const options = useMemo(() => speakOptionsFor(packId), [packId]);
   const [said, setSaid] = useState(""); const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ text: string; good: boolean } | null>(null);
@@ -188,7 +189,7 @@ export function SpeakPanel() {
 
   /* ---- what a line says ---- */
   const way = (x: { way: "cash" | "upi" }) => (x.way === "upi" ? "UPI" : t("Cash", "Cash", "नकद"));
-  const cat = (name: string | undefined) => categoryLabel(name ?? "", hindi);
+  const cat = (name: string | undefined) => categoryLabel(name ?? "", w.lang);
   function lines(item: Item): string[] {
     if (!("kind" in item)) return [];
     const rs = formatRupees(item.amountPaise); const who = (item.partyChoices?.length ?? 0) > 1 ? "?" : item.party?.name ?? "";
@@ -315,7 +316,7 @@ export function SpeakEntry() {
   const title = t("Say it and it is written", "Bol ke likho", "बोलकर लिखें");
   return <>
     <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-left" data-testid="speak-open">
-      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-lg">🎙</span>
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Mic className="size-5" /></span>
       <span className="grid"><span className="font-medium">{title}</span><span className="text-sm text-muted">{w.profile.packId === "transport"
         ? t("A whole trip with its costs, in one line", "Poori trip aur uske kharche, ek line mein", "पूरी ट्रिप और उसके खर्च, एक लाइन में")
         : t("Sales, expenses and udhaar, in one line", "Bikri, kharcha aur udhaar, ek line mein", "बिक्री, खर्च और उधार, एक लाइन में")}</span></span>

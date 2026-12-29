@@ -6,7 +6,7 @@
  * last line always equals the person's own due. Pure; tested in party.test.ts.
  */
 import type { OEntry } from "./overview.ts";
-import { formatRupees } from "./profiles.ts";
+import { paperRupees } from "./profiles.ts";
 
 const tagList = (tags: OEntry["tags"]): string[] => (Array.isArray(tags) ? tags.map(String) : typeof tags === "string" ? tags.split(",").map((t) => t.trim()) : []);
 /** What an entry does to a person's due, by the server's own rule. A cash sale or an expense changes nothing. */
@@ -34,12 +34,12 @@ export function partyHistory(id: string, entries: readonly OEntry[], netPaise: n
 }
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-const signed = (p: number) => `${p < 0 ? "-" : ""}${formatRupees(Math.abs(p))}`;
+const signed = (p: number) => `${p < 0 ? "-" : ""}${paperRupees(Math.abs(p))}`;
 export interface HisaabWords { title: string; date: string; detail: string; gave: string; got: string; due: string; older: string; print: string }
 /** The person's hisaab as a page to print or save as PDF. Every value is escaped. */
 export function hisaabHtml(o: { person: string; phone?: string; business: string; address?: string; netPaise: number; words: HisaabWords; older: number; rows: Array<{ day: string; detail: string; change: number; after: number }> }): string {
   const w = o.words;
-  const lines = o.rows.map((r) => `<tr><td>${esc(r.day)}</td><td>${esc(r.detail)}</td><td class="n">${r.change > 0 ? formatRupees(r.change) : ""}</td><td class="n">${r.change < 0 ? formatRupees(-r.change) : ""}</td><td class="n">${signed(r.after)}</td></tr>`).join("");
+  const lines = o.rows.map((r) => `<tr><td>${esc(r.day)}</td><td>${esc(r.detail)}</td><td class="n">${r.change > 0 ? paperRupees(r.change) : ""}</td><td class="n">${r.change < 0 ? paperRupees(-r.change) : ""}</td><td class="n">${signed(r.after)}</td></tr>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(o.person)}</title><style>
 body{font-family:Helvetica,Arial,"Noto Sans Devanagari",sans-serif;font-size:12px;color:#111;margin:20px 24px}h1{font-size:20px;color:#0b2a5b;margin:0}
 table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #c9d1de;padding:5px 7px;text-align:left}th{background:#0b2a5b;color:#fff}.n{text-align:right;white-space:nowrap}

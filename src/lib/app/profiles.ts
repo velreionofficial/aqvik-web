@@ -212,5 +212,9 @@ export function rupeesToPaise(text: string): number | null {
   return paise > 0 ? paise : null;
 }
 
+/** S138: paise are said only when there are some, as the app says them: ₹5,000, ₹87,096.77. */
 export const formatRupees = (paise: number) =>
+  `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: Math.round(paise) % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+/** On a paper that is handed over, always two places, so the column lines up. */
+export const paperRupees = (paise: number) =>
   `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

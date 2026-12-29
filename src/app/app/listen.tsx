@@ -9,6 +9,7 @@
  * anywhere to be spoken. A browser that cannot speak shows no button - a
  * button that does nothing teaches people not to press buttons.
  */
+import { Square, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { hasVoiceFor, localeOf, type Spoken, type Voice } from "@/lib/app/spoken";
@@ -48,7 +49,7 @@ export function ListenButton({ what, lang }: { what: () => Spoken; lang: Lang })
   return (
       <button type="button" onClick={press} aria-pressed={speaking}
         className="inline-flex min-h-11 items-center gap-2 rounded-full border border-hairline px-4 py-2 text-sm font-medium text-foreground">
-        <span aria-hidden="true">{speaking ? "■" : "🔊"}</span>
+        {speaking ? <Square aria-hidden="true" className="size-4 text-primary" /> : <Volume2 aria-hidden="true" className="size-4 text-primary" />}
         {speaking ? { en: "Stop", hn: "Roko", hi: "रोकें" }[lang] : { en: "Listen", hn: "Suno", hi: "सुनें" }[lang]}
       </button>
   );

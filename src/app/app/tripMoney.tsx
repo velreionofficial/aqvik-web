@@ -42,7 +42,7 @@ export function CostsForm({ trip, driver, khalasi, days, date, onDone }: { trip:
   };
   const set = (key: string, p: Partial<Row>) => { setMsg(null); setRows((all) => all.map((r) => (r.key === key ? { ...r, ...p } : r))); };
   const name = (r: Row): string => (r.key === "material" ? t("Material bought / loading money", "Maal kharida", "माल ख़रीदा") : r.key === "driver" ? t(`${driver?.name ?? "Driver"}'s daily money`, `${driver?.name ?? "Driver"} ka roz ka kharcha`, `${driver?.name ?? "ड्राइवर"} का रोज़ का ख़र्च`)
-    : r.key === "khalasi" ? t(`${khalasi?.name ?? "Khalasi"}'s daily money`, `${khalasi?.name ?? "Khalasi"} ka roz ka kharcha`, `${khalasi?.name ?? "ख़लासी"} का रोज़ का ख़र्च`) : r.own !== undefined ? r.own : categoryLabel(r.category, w.lang === "hi"));
+    : r.key === "khalasi" ? t(`${khalasi?.name ?? "Khalasi"}'s daily money`, `${khalasi?.name ?? "Khalasi"} ka roz ka kharcha`, `${khalasi?.name ?? "ख़लासी"} का रोज़ का ख़र्च`) : r.own !== undefined ? r.own : categoryLabel(r.category, w.lang));
   const his = (id: string) => id !== "" && (id.startsWith("drv:") || id === pocket?.id);
   const total = rows.reduce((s, r) => s + Math.max(0, paise(r)), 0); const byHim = rows.reduce((s, r) => s + (his(r.by || who) ? Math.max(0, paise(r)) : 0), 0);
   const has = Math.round(Number(pocket?.currentBalance) || 0);

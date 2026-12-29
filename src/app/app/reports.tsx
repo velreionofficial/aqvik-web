@@ -44,7 +44,7 @@ export function ReportsPage(p: ReportsProps) {
   const days = period === "custom" ? custom : periodDays(period, today);
   const list = within(p.entries, days.from, days.to);
   const span = `${dayWord(lang, days.from)} - ${dayWord(lang, days.to)}`;
-  const label = (n: string | null) => (n ? categoryLabel(n, lang === "hi") : w("other"));
+  const label = (n: string | null) => (n ? categoryLabel(n, lang) : w("other"));
   const detail = (e: BookEntry) => [e.borrowLendId ? p.person(e.borrowLendId) : "", categoryName(e.categoryId) ? label(categoryName(e.categoryId)) : "", e.note ?? ""].filter(Boolean).join(" · ");
   const accountName = (id?: string | null) => p.accounts.find((a) => a.id === id)?.name ?? "";
   const pl = profitLoss(list);
@@ -105,7 +105,7 @@ export function ReportsPage(p: ReportsProps) {
       ) : null}
 
       {book === "pl" ? <>
-        <Figures list={[[w("in"), formatRupees(pl.incomePaise)], [w("out"), formatRupees(pl.expensePaise)], [profitWord, formatRupees(Math.abs(pl.profitPaise)), pl.profitPaise < 0 ? "bad" : pl.profitPaise > 0 ? "good" : undefined], [w("soldOn"), formatRupees(pl.soldOnCreditPaise)]]} />
+        <Figures list={[[w("in"), formatRupees(pl.incomePaise)], [w("out"), formatRupees(pl.expensePaise)], [profitWord, formatRupees(Math.abs(pl.profitPaise)), pl.profitPaise < 0 ? "bad" : pl.profitPaise > 0 ? "good" : undefined], [p.business ? w("soldOn") : w("lent"), formatRupees(pl.soldOnCreditPaise)]]} />
         <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">{lines(w("in"), pl.income, pl.incomePaise)}{lines(w("out"), pl.expense, pl.expensePaise)}</div>
         {pl.soldOnCreditPaise + pl.boughtOnCreditPaise > 0 ? <p className="text-sm text-muted">{[pl.soldOnCreditPaise ? `${w("soldUdhaar")}: ${formatRupees(pl.soldOnCreditPaise)}` : "", pl.boughtOnCreditPaise ? `${w("boughtUdhaar")}: ${formatRupees(pl.boughtOnCreditPaise)}` : ""].filter(Boolean).join(". ")}</p> : null}
       </> : null}

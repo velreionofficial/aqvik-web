@@ -58,9 +58,9 @@ export function EditEntryForm({ e, onDone }: { e: WEntry; onDone: () => void }) 
   const w = useWork(); const t = useSay();
   if (e.type === "transfer") return <TransferForm editing={e} onDone={onDone} />;
   const flow = e.type === "income" || e.type === "expense" ? e.type : null;
-  const pack = isBusiness(w.profile) ? w.profile.packId : "salaried"; const hi = w.lang === "hi";
-  const options = flow ? categoryGroups(pack, flow).flatMap((g) => g.items.map((x) => [x.id, g.name && g.name !== "own" && x.name !== g.name ? `${categoryLabel(g.name, hi)}: ${categoryLabel(x.name, hi)}` : categoryLabel(x.name, hi)] as const)) : [];
-  const own = e.categoryId && !options.some(([id]) => id === e.categoryId) ? [[e.categoryId, categoryName(e.categoryId) ? categoryLabel(categoryName(e.categoryId) ?? "", hi) : t("As it is", "Jaisa hai", "जैसा है")] as const] : [];
+  const pack = isBusiness(w.profile) ? w.profile.packId : "salaried";
+  const options = flow ? categoryGroups(pack, flow).flatMap((g) => g.items.map((x) => [x.id, g.name && g.name !== "own" && x.name !== g.name ? `${categoryLabel(g.name, w.lang)}: ${categoryLabel(x.name, w.lang)}` : categoryLabel(x.name, w.lang)] as const)) : [];
+  const own = e.categoryId && !options.some(([id]) => id === e.categoryId) ? [[e.categoryId, categoryName(e.categoryId) ? categoryLabel(categoryName(e.categoryId) ?? "", w.lang) : t("As it is", "Jaisa hai", "जैसा है")] as const] : [];
   // S114: whose it was. An entry of a trip, a site or a booking keeps that record's truck.
   const truck = tagValue(e.tags, "veh:") ?? ""; const who = tagValue(e.tags, "staff:") ?? "";
   const shop = Boolean(flow) && isBusiness(w.profile); const bound = tagsOf(e.tags).some((x) => /^(trip|site|bkg|crop):/.test(x));

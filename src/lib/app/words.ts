@@ -126,3 +126,13 @@ export const dayWord = (l: Lang, day: string, long = false): string => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(DAYS(l), long ? { weekday: "long", day: "numeric", month: "long" } : { day: "numeric", month: "short", ...(day.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) });
 };
 export const monthWord = (l: Lang, month: string): string => new Date(`${month}-15T12:00:00`).toLocaleDateString(DAYS(l), { month: "short" });
+
+/** S138: the note AQVIK itself writes on a month's vehicle rent, in the reader's language; every other note is the owner's own words. */
+export function rentNote(note: string | null | undefined, l: Lang): string {
+  const own = (note ?? "").trim();
+  const byNumber = /^Monthly rent (\d{4}-\d{2})\b(.*)$/.exec(own); const byName = /^Monthly rent ([A-Z][a-z]{2} \d{4})\b(.*)$/.exec(own);
+  const month = byNumber ? `${monthWord(l, byNumber[1] ?? "")} ${(byNumber[1] ?? "").slice(0, 4)}` : byName?.[1];
+  if (!month) return own;
+  const rest = (byNumber ?? byName)?.[2] ?? "";
+  return `${l === "en" ? `Monthly rent ${month}` : l === "hn" ? `${month} ka kiraya` : `${month} का किराया`}${rest}`;
+}

@@ -72,7 +72,7 @@ export function Sheet({ title, onClose, wide = false, children }: { title: strin
 export type Values = Record<string, string>;
 export interface Field {
   k: string; label: string; type?: "text" | "money" | "number" | "date" | "month" | "phone" | "select" | "party" | "account" | "check";
-  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; /** Drivers whose pocket may not be open yet, offered as "drv:<id>". */ drivers?: ReadonlyArray<{ id: string; name: string }>; min?: string; optional?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
+  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; /** Drivers whose pocket may not be open yet, offered as "drv:<id>". */ drivers?: ReadonlyArray<{ id: string; name: string }>; min?: string; optional?: boolean; /** The form already says that everything in it may be left out. */ quiet?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
 }
 /** What a party field holds for someone not on the list yet: their name, to be added when the form is saved. */
 export const NEW = "new:";
@@ -123,7 +123,7 @@ export function ActionForm({ fields, start = {}, label, onSave, onDone, below, d
           const common = { value: v[f.k] ?? "", onChange: (e: { target: { value: string } }) => set(f.k, e.target.value) };
           if (f.type === "check") return <label key={f.k} className="col-span-2 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={v[f.k] === "1"} onChange={(e) => set(f.k, e.target.checked ? "1" : "")} className="size-5 accent-[#22d3ee]" />{f.label}</label>;
           return (
-            <label key={f.k} className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${f.wide || f.type === "party" ? "col-span-2" : ""}`}>{f.label}{f.optional ? ` (${t("optional", "zaroori nahi", "ज़रूरी नहीं")})` : ""}
+            <label key={f.k} className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${f.wide || f.type === "party" ? "col-span-2" : ""}`}>{f.label}{f.optional && !f.quiet ? ` (${t("optional", "zaroori nahi", "ज़रूरी नहीं")})` : ""}
               {f.type === "select" ? <select {...common} className={field}>{f.optional ? <option value="">-</option> : null}{(f.options ?? []).map(([x, l]) => <option key={x} value={x}>{l}</option>)}</select>
                 : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} drivers={f.drivers} /></select>
                   : f.type === "party" ? <PartyField f={f} value={v[f.k] ?? ""} onChange={(x) => set(f.k, x)} />

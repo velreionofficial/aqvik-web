@@ -5,7 +5,7 @@
  * list from the server. A category a person made on the phone has an id of
  * its own; it shows as "Other" here. Pure; tested in overview.test.ts.
  */
-import { APP_EXPENSE, APP_HINDI, APP_INCOME } from "./appCategories.ts";
+import { APP_EXPENSE, APP_HINDI, APP_HINGLISH, APP_INCOME } from "./appCategories.ts";
 import type { PackId } from "./profiles.ts";
 
 export type Flow = "income" | "expense";
@@ -59,7 +59,10 @@ const HINDI: Record<string, string> = {
 /** What the app's short names are called where they read oddly alone. */
 const PLAIN: Record<string, string> = { "Stock purchase": "Material / stock bought" };
 const leaf = (name: string) => name.split(" / ").pop() ?? name;
-export const categoryLabel = (name: string, hindi: boolean): string => (hindi ? HINDI[leaf(name)] ?? APP_HINDI[leaf(name)] ?? leaf(name) : PLAIN[leaf(name)] ?? leaf(name));
+export const categoryLabel = (name: string, lang: "en" | "hn" | "hi"): string => {
+  const own = leaf(name);
+  return lang === "hi" ? HINDI[own] ?? APP_HINDI[own] ?? own : lang === "hn" ? APP_HINGLISH[own] ?? own : PLAIN[own] ?? own;
+};
 /** Every name above, for the test that each one can be said in Hindi. */
 export const ALL_NAMES: readonly string[] = [...new Set([...HOME_OUT, ...HOME_IN, ...SHOP_OUT, ...SHOP_IN, ...WORK_IN, ...Object.values(OUT).flat(), ...Object.values(IN).flat(), ...APP_EXPENSE, ...APP_INCOME])];
 const BY_ID = new Map(ALL_NAMES.map((n) => [n, n] as const).flatMap(([n]) => [[categoryId("expense", n), n], [categoryId("income", n), n]] as Array<[string, string]>));
