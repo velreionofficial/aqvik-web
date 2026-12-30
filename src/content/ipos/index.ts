@@ -12,7 +12,9 @@ import { oravelStays } from "./oravel-stays.ts";
 import { parasHealthcare } from "./paras-healthcare.ts";
 import { socialWorthTechnologies } from "./social-worth-technologies.ts";
 import { krishnaBuildspace } from "./krishna-buildspace.ts";
+import { oswalCables } from "./oswal-cables.ts";
 import { sagarDefenceEngineering } from "./sagar-defence-engineering.ts";
+import { shriramFoodIndustry } from "./shriram-food-industry.ts";
 import { supreetChemicals } from "./supreet-chemicals.ts";
 import { translineTechnologies } from "./transline-technologies.ts";
 
@@ -20,7 +22,7 @@ import { translineTechnologies } from "./transline-technologies.ts";
  * Every IPO entry. To add one: copy jio-platforms.ts, fill it from the RHP, add it here.
  * The test suite fails if a published entry does not pass validateIpo().
  */
-export const allIpos: Ipo[] = [jioPlatforms, parasHealthcare, mehtaHitech, milestoneGears, socialWorthTechnologies, oravelStays, atomberg, lalbabaEngineering, carlsbergIndia, anjaliLabtech, supreetChemicals, sagarDefenceEngineering, krishnaBuildspace, translineTechnologies];
+export const allIpos: Ipo[] = [jioPlatforms, parasHealthcare, mehtaHitech, milestoneGears, socialWorthTechnologies, oravelStays, atomberg, lalbabaEngineering, carlsbergIndia, anjaliLabtech, supreetChemicals, sagarDefenceEngineering, krishnaBuildspace, translineTechnologies, oswalCables, shriramFoodIndustry];
 
 /** What the website shows: published and valid only. */
 export const publishedIpos = (list: Ipo[] = allIpos): Ipo[] => list.filter((i) => i.published && validateIpo(i).length === 0);
