@@ -4,6 +4,7 @@
  * Writing an entry on the website (S109): four buttons, the amount, what it
  * was for or whose udhaar it is. The rules are the app's (lib/app/overview).
  */
+import { toPayWith } from "@/lib/app/saved";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
@@ -18,7 +19,7 @@ import { PhotoPick } from "./photos";
 import { AccountOptions, CategoryField, TYPED } from "./pieces";
 
 export interface EntrySource {
-  lang: Lang; profile: Profile; accounts: ReadonlyArray<{ id: string; name: string; driverId?: string }>; parties: readonly OParty[]; today: string;
+  lang: Lang; profile: Profile; accounts: ReadonlyArray<{ id: string; name: string; type?: string; driverId?: string }>; parties: readonly OParty[]; today: string;
   /** S114: the trucks and the people an entry can be for, and the tags a cost of that truck carries. */
   vehicles: ReadonlyArray<{ id: string; number: string; emiAmount: string }>; staff: readonly Member[]; costTags: (vehicleId: string) => string[];
   /** Sends one entry; false when it was refused. Throws when there is no connection. */
@@ -70,7 +71,7 @@ export function EntryForm({ source: s, start, autoFocus = false }: { source: Ent
   const parties = s.parties.filter((p) => (p.partyType === "supplier") !== toUs || dueOf(p) > 0 || p.id === start?.partyId);
   const wantsAccount = needsAccount(kind, inBusiness);
   // The only account there is needs no choosing.
-  const own = s.accounts.filter((a) => !a.driverId); const account = accountId || (own.length === 1 ? own[0]?.id ?? "" : "");
+  const own = toPayWith(s.accounts.filter((a) => !a.driverId)); const account = accountId || (own.length === 1 ? own[0]?.id ?? "" : "");
   const drivers = inBusiness && s.vehicles.length > 0 ? s.staff.filter((x) => x.role !== "other") : [];
 
   const typed = who.trim().toLowerCase();

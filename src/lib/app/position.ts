@@ -8,6 +8,8 @@
  * are added. Read-only here: the lists are edited in the app. Pure; tested
  * in position.test.ts.
  */
+import { SAVED_TYPE } from "./saved.ts";
+
 export interface AccountLine { type: string; balancePaise: number }
 export interface OwnLine { id: string; name: string; amountPaise: number }
 export interface PositionLine { label: string; paise: number }
@@ -52,7 +54,8 @@ export function position(input: {
   const dues = input.supplierDues.filter((d) => d > 0);
   const have: PositionLine[] = [
     { label: "Cash in hand", paise: sum(held.filter((a) => a.type === "cash").map((a) => a.balancePaise)) },
-    { label: "Bank and UPI", paise: sum(held.filter((a) => a.type !== "cash").map((a) => a.balancePaise)) },
+    { label: "Bank and UPI", paise: sum(held.filter((a) => a.type !== "cash" && a.type !== SAVED_TYPE).map((a) => a.balancePaise)) },
+    { label: "In FD / RD and savings", paise: sum(held.filter((a) => a.type === SAVED_TYPE).map((a) => a.balancePaise)) },
     { label: `Customers owe me (${people(owing.length)})`, paise: sum(owing) },
     { label: "Stock, at cost", paise: Math.max(0, input.stockPaise) },
     ...input.file.owned.map((l) => ({ label: l.name, paise: l.amountPaise })),

@@ -1,6 +1,7 @@
 "use client";
 
 /** Small parts of several forms (S113): what it was for, with a name of one's own; and a paper's own lines. */
+import { toPayWith } from "@/lib/app/saved";
 import { Plus, X } from "lucide-react";
 
 import { categoryGroups, categoryLabel, type Flow } from "@/lib/app/categories";
@@ -32,8 +33,8 @@ export function CategoryField({ lang, packId, kind, value, typed, onValue, onTyp
 }
 
 /** The accounts to choose from: the owner's own, then the drivers' pockets. `drivers` may include one whose pocket is not open yet, as "drv:<id>". */
-export function AccountOptions({ lang, accounts, drivers = [] }: { lang: Lang; accounts: ReadonlyArray<{ id: string; name: string; driverId?: string }>; drivers?: ReadonlyArray<{ id: string; name: string }> }) {
-  const mine = accounts.filter((a) => !a.driverId); const pockets = accounts.filter((a) => a.driverId); const more = drivers.filter((d) => !pockets.some((a) => a.driverId === d.id));
+export function AccountOptions({ lang, accounts, drivers = [], withSaved = false, chosen = "" }: { lang: Lang; accounts: ReadonlyArray<{ id: string; name: string; type?: string; driverId?: string }>; /** S160: FDs, RDs and savings too: only for moving money. */ withSaved?: boolean; /** One already on an old entry stays in the list. */ chosen?: string; drivers?: ReadonlyArray<{ id: string; name: string }> }) {
+  const own = accounts.filter((a) => !a.driverId); const usable = toPayWith(own); const mine = withSaved ? own : own.filter((a) => a.id === chosen || usable.includes(a)); const pockets = accounts.filter((a) => a.driverId); const more = drivers.filter((d) => !pockets.some((a) => a.driverId === d.id));
   const list = mine.map((a) => <option key={a.id} value={a.id}>{a.name}</option>);
   return pockets.length + more.length === 0 ? <>{list}</> : <><optgroup label={word(lang, "withMe")}>{list}</optgroup><optgroup label={word(lang, "withDriver")}>{pockets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}{more.map((d) => <option key={d.id} value={`drv:${d.id}`}>{d.name} ({word(lang, "driver")})</option>)}</optgroup></>;
 }

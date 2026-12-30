@@ -1,6 +1,7 @@
 "use client";
 
 /** Accounts, a transfer between them, a corrected entry, a person's details and a person's pay (S111). */
+import { atHand, savedIn } from "@/lib/app/saved";
 import { useRef, useState } from "react";
 import { ArrowLeftRight, Pencil, Plus } from "lucide-react";
 
@@ -41,7 +42,7 @@ export function AccountForm({ api, account, onDone }: { api: AccountApi; account
 export function TransferForm({ from = "", editing, onDone }: { from?: string; editing?: WEntry; onDone: () => void }) {
   const w = useWork(); const t = useSay();
   return <ActionForm onDone={onDone} start={editing ? { from: editing.accountId ?? "", to: editing.counterAccountId ?? "", amount: paiseText(editing.amount), date: dayOf(editing.occurredAt), note: editing.note ?? "" } : { from, to: "", date: w.today }}
-    fields={[{ k: "from", label: t("From account", "Kis account se", "किस खाते से"), type: "account" }, { k: "to", label: t("To account", "Kis account mein", "किस खाते में"), type: "account" }, { k: "amount", label: t("Amount (₹)", "Kitna (₹)", "कितना (₹)"), type: "money" }, { k: "date", label: t("Date", "Tareekh", "तारीख"), type: "date", max: w.today }, { k: "note", label: t("Note", "Note", "नोट"), optional: true, wide: true }]}
+    fields={[{ k: "from", label: t("From account", "Kis account se", "किस खाते से"), type: "account", saved: true }, { k: "to", label: t("To account", "Kis account mein", "किस खाते में"), type: "account", saved: true }, { k: "amount", label: t("Amount (₹)", "Kitna (₹)", "कितना (₹)"), type: "money" }, { k: "date", label: t("Date", "Tareekh", "तारीख"), type: "date", max: w.today }, { k: "note", label: t("Note", "Note", "नोट"), optional: true, wide: true }]}
     onSave={async (v) => {
       const amount = rupeesToPaise(v.amount ?? "");
       if (!amount) return word(w.lang, "pAmount");
@@ -101,11 +102,11 @@ export function EditEntryForm({ e, onDone }: { e: WEntry; onDone: () => void }) 
 
 export function AccountsPage({ title, api }: { title: string; api: AccountApi }) {
   const w = useWork(); const t = useSay(); const { sheet, show, close } = useSheet<"add" | "move" | { id: string; name: string; type?: string; institutionName?: string }>();
-  const sum = (list: ReadonlyArray<{ currentBalance: number }>) => list.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0); const mine = w.accounts.filter((a) => !a.driverId); const pockets = w.accounts.filter((a) => a.driverId);
+  const sum = (list: ReadonlyArray<{ currentBalance: number }>) => list.reduce((s, a) => s + (Number(a.currentBalance) || 0), 0); const mine = w.accounts.filter((a) => !a.driverId); const saved = savedIn(mine); const pockets = w.accounts.filter((a) => a.driverId);
   return (
     <div className="grid gap-4">
       <Heading title={title} action={<div className="flex gap-2">{w.accounts.length > 1 ? <button type="button" onClick={() => show("move")} className={button}><ArrowLeftRight aria-hidden="true" className="size-4 text-muted" />{t("Transfer", "Transfer", "ट्रांसफ़र")}</button> : null}<button type="button" onClick={() => show("add")} className={primary}><Plus aria-hidden="true" className="size-4" />{t("Add", "Jodo", "जोड़ें")}</button></div>} />
-      <Tiles list={[[t("With me", "Mere paas", "मेरे पास"), rs(sum(mine))], ...(pockets.length > 0 ? [[t("With drivers", "Driver ke paas", "ड्राइवर के पास"), rs(sum(pockets))] as [string, string], [t("In all", "Kul", "कुल"), rs(sum(w.accounts))] as [string, string]] : [])]} />
+      <Tiles list={[[t("With me", "Mere paas", "मेरे पास"), rs(sum(atHand(mine)))], ...(saved.length > 0 ? [[t("In FD / RD and savings", "FD / RD aur bachat me", "एफ़डी / आरडी और बचत में"), rs(sum(saved))] as [string, string]] : []), ...(pockets.length > 0 ? [[t("With drivers", "Driver ke paas", "ड्राइवर के पास"), rs(sum(pockets))] as [string, string], [t("In all", "Kul", "कुल"), rs(sum(w.accounts))] as [string, string]] : [])]} />
       <Panel>{mine.length === 0 ? <p className="py-3 text-sm text-muted">{t("No account yet. Add Cash first.", "Abhi koi account nahi. Pehle Cash jodo.", "अभी कोई खाता नहीं। पहले नकद जोड़ें।")}</p> : <ul>{mine.map((a) => (
         <li key={a.id} className="flex items-center gap-3 border-t border-hairline py-2 text-sm first:border-0"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><Open kind="account" id={a.id}>{a.name}</Open><span className="block text-xs text-muted">{a.institutionName || typeName(t, a.type)}</span></span><span className="tabular-nums">{rs(Number(a.currentBalance) || 0)}</span>
           <button type="button" onClick={() => show({ id: a.id, name: a.name, type: a.type, institutionName: a.institutionName })} aria-label={`${t("Edit", "Badlo", "बदलें")}: ${a.name}`} className={`${small} !px-2.5`}><Pencil aria-hidden="true" className="size-3.5" /></button></li>

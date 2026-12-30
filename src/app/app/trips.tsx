@@ -6,6 +6,7 @@
  * another is typed. A correction reaches the money already written for the
  * trip: the freight entry's amount, and whose and which truck's it is.
  */
+import { toPayWith } from "@/lib/app/saved";
 import { hasPhotos, movePhotos } from "@/lib/app/photos";
 import { onlyDriver } from "@/lib/app/staffTags";
 import { useState } from "react";
@@ -29,7 +30,7 @@ const CASH = "cash"; const NEW_ONE = "new";
 
 export function TripForm({ trip, raw = null, extra, billed = false, vehicles, onDone }: { trip: TripRow | null; /** The trip as it is kept. */ raw?: unknown; extra?: unknown; billed?: boolean; vehicles: ReadonlyArray<{ id: string; number?: string }>; onDone: () => void }) {
   const w = useWork(); const t = useSay(); const k = (x: WordKey) => word(w.lang, x);
-  const own0 = w.accounts.filter((a) => !a.driverId); const only = own0.length === 1 ? own0[0]?.id ?? "" : "";
+  const own0 = toPayWith(w.accounts.filter((a) => !a.driverId)); const only = own0.length === 1 ? own0[0]?.id ?? "" : "";
   const blank = (): TripInput => ({ date: w.today, vehicleId: "", customerId: "", customerName: "", from: "", to: "", material: "", quantity: "", unit: "ton", rate: "", freight: "", freightMode: "credit", accountId: only, rst: "", challan: "", driverId: "", advance: "", advanceFrom: only, got: "", khalasiId: "", endDate: "" });
   const was0 = (raw && typeof raw === "object" ? raw : {}) as { vehicle?: unknown; deal?: unknown; hire?: Hire; fullFreight?: unknown };
   const hired0: Partial<TripInput> = trip && !trip.vehicleId && was0.hire ? { hired: true, deal: was0.deal === "commission" ? "commission" : "hire", hireVehicle: String(was0.vehicle ?? ""), hireOwner: hireState(was0.hire).owner, hireAmount: String(was0.hire.amount ?? ""), fullFreight: String(was0.fullFreight ?? "") } : {};

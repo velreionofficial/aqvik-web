@@ -5,6 +5,7 @@
  * business and sends its changes, one sheet that opens over the page, and one
  * form that asks for what a record needs - in the page's own language.
  */
+import { toPayWith } from "@/lib/app/saved";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -74,7 +75,7 @@ export function Sheet({ title, onClose, wide = false, children }: { title: strin
 export type Values = Record<string, string>;
 export interface Field {
   k: string; label: string; type?: "text" | "money" | "number" | "date" | "month" | "phone" | "select" | "party" | "account" | "check";
-  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; /** Drivers whose pocket may not be open yet, offered as "drv:<id>". */ drivers?: ReadonlyArray<{ id: string; name: string }>; min?: string; optional?: boolean; /** The form already says that everything in it may be left out. */ quiet?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
+  options?: ReadonlyArray<readonly [value: string, label: string]>; kind?: PartyKind; /** Drivers whose pocket may not be open yet, offered as "drv:<id>". */ drivers?: ReadonlyArray<{ id: string; name: string }>; min?: string; optional?: boolean; /** The form already says that everything in it may be left out. */ quiet?: boolean; /** account: FDs, RDs and savings too, for moving money. */ saved?: boolean; wide?: boolean; hint?: string; show?: (v: Values) => boolean; max?: string;
 }
 /** What a party field holds for someone not on the list yet: their name, to be added when the form is saved. */
 export const NEW = "new:";
@@ -103,7 +104,7 @@ function PartyField({ f, value, onChange }: { f: Field; value: string; onChange:
 /** Fields, then one button. `onSave` returns null when it is done, or the sentence that says what is wrong. */
 export function ActionForm({ fields, start = {}, label, onSave, onDone, below, danger }: { fields: Field[]; start?: Values; label?: string; onSave: (v: Values) => Promise<string | null>; onDone?: () => void; below?: (v: Values) => ReactNode; danger?: boolean }) {
   const w = useWork(); const t = useSay();
-  const own = w.accounts.filter((a) => !a.driverId); const only = own.length === 1 ? own[0]?.id ?? "" : "";
+  const own = toPayWith(w.accounts.filter((a) => !a.driverId)); const only = own.length === 1 ? own[0]?.id ?? "" : "";
   const [v, setV] = useState<Values>(() => ({ ...Object.fromEntries(fields.map((f) => [f.k, f.type === "account" ? only : f.type === "select" && !f.optional ? f.options?.[0]?.[0] ?? "" : ""])), ...start }));
   const [msg, setMsg] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const shown = fields.filter((f) => !f.show || f.show(v));
@@ -127,7 +128,7 @@ export function ActionForm({ fields, start = {}, label, onSave, onDone, below, d
           return (
             <label key={f.k} className={`grid min-w-0 content-start gap-1.5 text-sm text-muted ${f.wide || f.type === "party" ? "col-span-2" : ""}`}>{f.label}{f.optional && !f.quiet ? ` (${t("optional", "zaroori nahi", "ज़रूरी नहीं")})` : ""}
               {f.type === "select" ? <select {...common} className={field}>{f.optional ? <option value="">-</option> : null}{(f.options ?? []).map(([x, l]) => <option key={x} value={x}>{l}</option>)}</select>
-                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} drivers={f.drivers} /></select>
+                : f.type === "account" ? <select {...common} className={field}><option value="">{word(w.lang, "chooseAccount")}</option><AccountOptions lang={w.lang} accounts={w.accounts} drivers={f.drivers} withSaved={f.saved} chosen={v[f.k]} /></select>
                   : f.type === "party" ? <PartyField f={f} value={v[f.k] ?? ""} onChange={(x) => set(f.k, x)} />
                     : <input {...common} type={f.type === "date" ? "date" : f.type === "month" ? "month" : "text"} min={f.min} max={f.max} inputMode={f.type === "money" || f.type === "number" ? "decimal" : f.type === "phone" ? "tel" : undefined} maxLength={f.type === "phone" ? 15 : 120} autoComplete="off" className={field} />}
               {f.hint ? <span className="text-xs">{f.hint}</span> : null}

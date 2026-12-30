@@ -152,13 +152,43 @@ export function itemQty(text: string, unit: ProductUnit): number | null {
 }
 
 /* ---- fodder and other costs ---- */
-export type FeedKind = "bhusa" | "green" | "bran" | "cake" | "feed" | "mineral" | "power" | "other";
-export const FEED_KINDS: readonly FeedKind[] = ["bhusa", "green", "bran", "cake", "feed", "mineral", "power", "other"];
+/** S159: what is bought for the animals to eat, each with a category of its own; the commonest first. */
+const FODDER = {
+    bhusa: "Cattle feed / Straw - bhusa",
+    green: "Cattle feed / Green fodder",
+    bran: "Cattle feed / Wheat bran - chokar",
+    mustard: "Cattle feed / Mustard cake - sarson khalli",
+    barley: "Cattle feed / Barley flour - jau atta",
+    maize: "Cattle feed / Maize flour - makai atta",
+    kapila: "Cattle feed / Kapila cattle feed",
+    feed: "Cattle feed / Other ready feed - pashu aahar",
+    mineral: "Cattle feed / Mineral mixture",
+    silage: "Cattle feed / Silage",
+    ricebran: "Cattle feed / Rice bran",
+    grain: "Cattle feed / Crushed grain - daliya",
+    chuni: "Cattle feed / Gram husk - chana chuni",
+    dalchuni: "Cattle feed / Pulse husk - dal chuni",
+    cake: "Cattle feed / Oil cake - khalli",
+    cotton: "Cattle feed / Cottonseed - binola khalli",
+    linseed: "Cattle feed / Linseed cake - tisi khalli",
+    groundnut: "Cattle feed / Groundnut cake",
+    soya: "Cattle feed / Soybean meal",
+    calcium: "Cattle feed / Calcium & tonic",
+    salt: "Cattle feed / Cattle salt - namak",
+    gur: "Cattle feed / Jaggery - gur",
+} as const;
+export type FeedKind = keyof typeof FODDER | "power" | "other";
+export const FEED_KINDS: readonly FeedKind[] = [...(Object.keys(FODDER) as Array<keyof typeof FODDER>), "power", "other"];
+/** Shown at once; the rest open on asking. */
+export const FEED_COMMON: readonly FeedKind[] = [...FEED_KINDS.slice(0, 9), "power", "other"];
 export const FEED_TAG = "feed:";
-export const FEED_CATEGORY: Readonly<Record<FeedKind, string>> = {
-    bhusa: "Dairy / Cattle feed", green: "Dairy / Cattle feed", bran: "Dairy / Cattle feed", cake: "Dairy / Cattle feed", feed: "Dairy / Cattle feed", mineral: "Dairy / Cattle feed",
-    power: "Utilities / Electricity", other: "Dairy",
-};
+export const FEED_CATEGORY: Readonly<Record<FeedKind, string>> = { ...FODDER, power: "Utilities / Electricity", other: "Dairy" };
+/** The kind of fodder an entry was for: said on it, or by its category when it was written on the expense page; "" when it is not fodder. */
+export function fodderOf(tag: string, category: string | null): string {
+    if (tag) { return tag in FODDER ? tag : ""; }
+    if (category === "Dairy / Cattle feed" || category === "Cattle feed") { return "feed"; }
+    return Object.entries(FODDER).find(([, name]) => name === category)?.[0] ?? (category?.startsWith("Cattle feed / ") ? "feed" : "");
+}
 export const VET_CATEGORY = "Dairy / Vet & medicine";
 export const ANIMAL_CATEGORY = "Dairy / Animal purchase";
 export const ANIMAL_TAG = "animal:";
@@ -240,10 +270,10 @@ export function monthBook(p: { yields: readonly Yield[]; sold: readonly DairyEnt
         if (row.type === "income" || (row.type === "lend" && row.accountId === null && tags.some((t) => t.startsWith("cust:")))) {
             if (animal) { animalsIn += row.amount; } else if (itemOf(tags) || /^Dairy \//.test(row.categoryName ?? "")) { items += row.amount; } else { otherIn += row.amount; }
         } else if (row.type === "expense" || credit) {
-            const feed = tagValue(tags, FEED_TAG) || (row.categoryName === "Dairy / Cattle feed" ? "feed" : "");
+            const feed = fodderOf(tagValue(tags, FEED_TAG), row.categoryName);
             if (row.categoryName === ANIMAL_CATEGORY) { animalsOut += row.amount; }
             else if (row.categoryName === VET_CATEGORY) { vet += row.amount; }
-            else if (feed && FEED_CATEGORY[feed as FeedKind] === "Dairy / Cattle feed") { feeds.set(feed, (feeds.get(feed) ?? 0) + row.amount); }
+            else if (feed) { feeds.set(feed, (feeds.get(feed) ?? 0) + row.amount); }
             else { other += row.amount; }
         }
     }

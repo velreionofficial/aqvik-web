@@ -212,7 +212,22 @@ const COMMON_EXPENSE: ReadonlyArray<[readonly string[], string]> = [
     [["marammat", "repairing", "मरम्मत"], "Shop expenses / Repairs"],
 ];
 const DAIRY_EXPENSE: ReadonlyArray<[readonly string[], string]> = [
-    [["chara", "bhusa", "khali", "dana", "daana", "chokar", "feed", "चारा", "भूसा", "खली", "दाना", "चोकर"], "Dairy / Cattle feed"],
+    /* S159: the thing itself first, then the general word. */
+    [["chokar", "chokker", "चोकर"], "Cattle feed / Wheat bran - chokar"],
+    [["sarson", "sarso", "सरसों"], "Cattle feed / Mustard cake - sarson khalli"],
+    [["binola", "kapas", "बिनौला", "कपास"], "Cattle feed / Cottonseed - binola khalli"],
+    [["tisi", "alsi", "तीसी", "अलसी"], "Cattle feed / Linseed cake - tisi khalli"],
+    [["jau", "jav", "जौ"], "Cattle feed / Barley flour - jau atta"],
+    [["makai", "makka", "maize", "मकई", "मक्का"], "Cattle feed / Maize flour - makai atta"],
+    [["chuni", "churi", "chunni", "चूनी", "चूरी"], "Cattle feed / Gram husk - chana chuni"],
+    [["kapila", "कपिला"], "Cattle feed / Kapila cattle feed"],
+    [["mineral", "मिनरल"], "Cattle feed / Mineral mixture"],
+    [["calcium", "कैल्शियम"], "Cattle feed / Calcium & tonic"],
+    [["namak", "नमक"], "Cattle feed / Cattle salt - namak"],
+    [["gud", "gur", "गुड़"], "Cattle feed / Jaggery - gur"],
+    [["bhusa", "भूसा"], "Cattle feed / Straw - bhusa"],
+    [["khali", "khalli", "खली", "खल्ली"], "Cattle feed / Oil cake - khalli"],
+    [["chara", "dana", "daana", "feed", "चारा", "दाना"], "Dairy / Cattle feed"],
     [["dawai", "dawa", "doctor", "vet", "teeka", "दवाई", "दवा", "डॉक्टर", "टीका"], "Dairy / Vet & medicine"],
     [["gaay", "bhains", "गाय", "भैंस"], "Dairy / Animal purchase"],
     [PETROL, "Vehicle / Diesel & fuel"],

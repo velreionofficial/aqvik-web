@@ -40,7 +40,32 @@ type W3 = readonly [string, string, string];
 const MILK: Record<MilkKind, W3> = { cow: ["Cow", "Gaay", "गाय"], buffalo: ["Buffalo", "Bhains", "भैंस"] };
 const STATE: Record<AnimalState, W3> = { milking: ["Gives milk", "Doodh deti hai", "दूध देती है"], dry: ["Dry", "Sukhi hai", "सूखी है"], young: ["Calf or heifer", "Bachhi hai", "बछिया या पाड़ी"] };
 const CARE: Record<Care["kind"], W3> = { ill: ["Ill / medicine", "Bimaar / dawai", "बीमार / दवाई"], vaccine: ["Vaccine", "Teeka", "टीका"], served: ["Served (AI / bull)", "Gabhin karwayi", "गाभिन करवाई"], calved: ["Calved", "Bachha diya", "बच्चा दिया"], dry: ["Milk stopped", "Doodh band hua", "दूध बंद हुआ"], other: ["Something else", "Kuch aur", "कुछ और"], bought: ["Bought it", "Khareedi thi", "ख़रीदी थी"], sold: ["Sold it", "Bech di", "बेच दी"], died: ["It died", "Nahi rahi", "नहीं रही"] };
-const FEED: Record<FeedKind, W3> = { bhusa: ["Straw (bhusa)", "Bhusa", "भूसा"], green: ["Green fodder", "Hara chara", "हरा चारा"], bran: ["Bran (chokar)", "Chokar", "चोकर"], cake: ["Oil cake (khalli)", "Khalli", "खल्ली"], feed: ["Cattle feed", "Dana", "दाना"], mineral: ["Mineral mix", "Mineral mix", "मिनरल मिक्स"], power: ["Electricity", "Bijli", "बिजली"], other: ["Other", "Aur", "और"] };
+const FEED: Record<FeedKind, W3> = {
+  bhusa: ["Straw - bhusa", "Bhusa", "भूसा"],
+  green: ["Green fodder", "Hara chara", "हरा चारा"],
+  silage: ["Silage", "Silage (achar chara)", "साइलेज"],
+  bran: ["Wheat bran - chokar", "Chokar", "चोकर"],
+  ricebran: ["Rice bran", "Dhan ka kunda", "धान का कुंडा"],
+  barley: ["Barley flour - jau atta", "Jau ka atta", "जौ का आटा"],
+  maize: ["Maize flour - makai atta", "Makai ka atta", "मकई का आटा"],
+  grain: ["Crushed grain - daliya", "Daliya, makai darra", "दलिया, मकई दर्रा"],
+  chuni: ["Gram husk - chana chuni", "Chana chuni, churi", "चना चूनी"],
+  dalchuni: ["Pulse husk - dal chuni", "Dal ki chuni", "दाल की चूनी"],
+  cake: ["Oil cake - khalli", "Khalli (koi bhi)", "खल्ली (कोई भी)"],
+  mustard: ["Mustard cake - sarson khalli", "Sarson khalli", "सरसों खल्ली"],
+  cotton: ["Cottonseed - binola khalli", "Binola, kapas khalli", "बिनौला, कपास खल्ली"],
+  linseed: ["Linseed cake - tisi khalli", "Tisi (alsi) khalli", "तीसी (अलसी) खल्ली"],
+  groundnut: ["Groundnut cake", "Moongfali khalli", "मूँगफली खल्ली"],
+  soya: ["Soybean meal", "Soyabean khalli", "सोयाबीन खल्ली"],
+  kapila: ["Kapila cattle feed", "Kapila pashu aahar", "कपिला पशु आहार"],
+  feed: ["Other ready feed - pashu aahar", "Dana, pashu aahar (aur company)", "दाना, पशु आहार (और कंपनी)"],
+  mineral: ["Mineral mixture", "Mineral mixture", "मिनरल मिक्सचर"],
+  calcium: ["Calcium & tonic", "Calcium, tonic", "कैल्शियम, टॉनिक"],
+  salt: ["Cattle salt - namak", "Namak", "नमक"],
+  gur: ["Jaggery - gur", "Gud", "गुड़"],
+  power: ["Electricity", "Bijli", "बिजली"],
+  other: ["Other", "Aur", "और"],
+};
 const ITEM: Record<ReadyProduct, W3> = { milk: ["Extra milk", "Extra doodh", "एक्स्ट्रा दूध"], ghee: ["Ghee", "Ghee", "घी"], paneer: ["Paneer", "Paneer", "पनीर"], curd: ["Curd", "Dahi", "दही"], khoya: ["Khoya", "Khoya", "खोया"], butter: ["Butter", "Makkhan", "मक्खन"], chhachh: ["Buttermilk", "Chhachh", "छाछ"] };
 const UNIT: Record<ProductUnit, W3> = { kg: ["kg", "kg", "किलो"], litre: ["litre", "litre", "लीटर"], piece: ["piece", "piece", "पीस"] };
 const of = (t: Say, x: W3) => t(...x);

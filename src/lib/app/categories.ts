@@ -12,7 +12,7 @@ export type Flow = "income" | "expense";
 export const categoryId = (kind: Flow, name: string): string => `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
 /** Kinds of spending and earning that belong to a trade; everything else on the app's list is offered at home. */
-const TRADE = new Set(["Shop expenses", "Vehicle", "Dairy", "Construction", "Farming", "Shop", "Trips", "Business"]);
+const TRADE = new Set(["Shop expenses", "Vehicle", "Dairy", "Cattle feed", "Construction", "Farming", "Shop", "Trips", "Business"]);
 const rootOf = (name: string) => name.split(" / ")[0] ?? name;
 const HOME_OUT = APP_EXPENSE.filter((n) => !TRADE.has(rootOf(n)));
 const HOME_IN = APP_INCOME.filter((n) => !TRADE.has(rootOf(n)));
@@ -23,7 +23,7 @@ const WORK_IN = ["Business / Sales", "Business / Commission", "Other Income"];
 
 const OUT: Partial<Record<PackId, readonly string[]>> = {
   transport: ROAD_OUT, driver: ROAD_OUT,
-  dairy: ["Dairy / Cattle feed", "Dairy / Milk purchase", "Dairy / Vet & medicine", "Dairy / Animal purchase", "Vehicle / Diesel & fuel", "Utilities / Electricity", "Other Expense"],
+  dairy: [...APP_EXPENSE.filter((n) => n.startsWith("Cattle feed / ")), "Dairy / Cattle feed", "Dairy / Milk purchase", "Dairy / Vet & medicine", "Dairy / Animal purchase", "Vehicle / Diesel & fuel", "Utilities / Electricity", "Other Expense"],
   contractor: ["Construction / Material", "Construction / Labour", "Construction / Machine & tools hire", "Construction / Sub-contractor", "Construction / Site transport", "Vehicle / Diesel & fuel", "Other Expense"],
   farmer: ["Farming / Seeds & plants", "Farming / Fertiliser & manure", "Farming / Pesticide & spray", "Farming / Farm labour", "Farming / Water & diesel", "Farming / Tractor & machine hire", "Farming / Land rent", "Farming / Mandi & transport", "Other Expense"],
   rental: ["Home / Maintenance", "Home / Repairs", "Utilities / Electricity", "Utilities / Water", "Financial / Loan EMI", "Other Expense"],

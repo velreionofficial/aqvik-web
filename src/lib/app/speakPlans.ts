@@ -6,6 +6,7 @@
  * trip that was spoken and one that was typed are the same on every page,
  * on the phone and here. Pure; tested in speakPlans.test.ts.
  */
+import { toPayWith } from "./saved.ts";
 import type { TripInput } from "./business.ts";
 import { categoryId } from "./categories.ts";
 import type { StaffAction } from "./core/staff.ts";
@@ -20,7 +21,7 @@ export interface SpeakAccount { id: string; type?: string; driverId?: string }
 
 /** Cash said: the cash account. UPI said: the wallet, else the bank. A business with one account uses it. */
 export function accountFor(accounts: readonly SpeakAccount[], way: "cash" | "upi"): string {
-  const own = accounts.filter((a) => !a.driverId);
+  const own = toPayWith(accounts.filter((a) => !a.driverId));
   if (own.length === 1) return own[0]?.id ?? "";
   return (way === "cash" ? own.find((a) => a.type === "cash") : own.find((a) => a.type === "upi_wallet") ?? own.find((a) => a.type === "bank"))?.id ?? "";
 }

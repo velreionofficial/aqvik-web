@@ -1,6 +1,7 @@
 "use client";
 
 /** The signed-in website's first page, Entries and People (S109). The figures come from lib/app/overview. */
+import { atHand, savedIn } from "@/lib/app/saved";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck, ChevronDown, ChevronRight, Info, MessageCircle, Plus, Search, TriangleAlert, type LucideIcon, Camera } from "lucide-react";
 
@@ -166,7 +167,7 @@ export function EntryRow({ e, lang, names, right, owner }: { e: OEntry & { count
 }
 
 export interface HomeProps {
-  lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; /** Staff the owner owes: salary, or their own money spent. */ owed: OParty[]; accounts: ReadonlyArray<{ driverId?: string; id: string; name: string; currentBalance: number }>;
+  lang: Lang; profile: Profile; today: string; entries: OEntry[]; parties: OParty[]; staffIds: ReadonlySet<string>; /** Staff the owner owes: salary, or their own money spent. */ owed: OParty[]; accounts: ReadonlyArray<{ driverId?: string; type?: string; id: string; name: string; currentBalance: number }>;
   file: (name: string) => unknown; partial: boolean; businessName: string; source: EntrySource; tabs: readonly Tab[]; onTab: (t: Tab) => void; /** Straight to that page's new form. */ onMake: (t: Tab) => void; onEntry: (s: EntryStart) => void; onPerson: (id: string) => void; onAccount: (id: string) => void; /** The first steps of a new business; null when they are done. */ setup: ReactNode;
 }
 /** The pages where something can be made on the website, as buttons on Home. */
@@ -184,7 +185,8 @@ export function HomePage(p: HomeProps) {
   const leftBefore = (before?.inPaise ?? 0) - (before?.outPaise ?? 0);
   const change = left > 0 && leftBefore > 0 ? changePercent(left, leftBefore) : null;
   const pockets = p.accounts.filter((a) => a.driverId).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
-  const balance = p.accounts.filter((a) => !a.driverId).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
+  const saved = savedIn(p.accounts).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
+  const balance = atHand(p.accounts).filter((a) => !a.driverId).reduce((s, a) => s + (Number(a.currentBalance) || 0), 0);
   // An advance to a driver is not a customer's udhaar: the app leaves staff out, so this does.
   const outside = p.parties.filter((x) => !p.staffIds.has(x.id));
   const get = duesOf(outside, "toGet"); const give = duesOf([...outside, ...p.owed], "toGive");
@@ -200,7 +202,7 @@ export function HomePage(p: HomeProps) {
   const tile = "min-w-0 rounded-2xl border border-hairline bg-surface p-4 text-left";
 
   const tiles: Array<[string, string, string, Tab]> = [
-    [w("cash"), signed(balance), pockets !== 0 ? `${signed(pockets)} ${w("withDrivers")}` : `${p.accounts.length} ${p.accounts.length === 1 ? w("account").toLowerCase() : w("accounts").toLowerCase()}`, "Accounts"],
+    [w("cash"), signed(balance), saved > 0 ? `+ ${whole(saved)} ${lang === "hi" ? "एफ़डी / आरडी में" : lang === "hn" ? "FD / RD me" : "in FD / RD"}` : pockets !== 0 ? `${signed(pockets)} ${w("withDrivers")}` : `${p.accounts.length} ${p.accounts.length === 1 ? w("account").toLowerCase() : w("accounts").toLowerCase()}`, "Accounts"],
     [w(left < 0 ? "over" : "left"), whole(Math.abs(left)), change !== null ? changeWord(lang, change) : `${w("in")} ${whole(now?.inPaise ?? 0)}`, "Report"],
     [w("toGet"), whole(get.totalPaise), get.people.length ? people(lang, get.people.length) : w("nobody"), "Customers"],
     [w("toGive"), whole(give.totalPaise), give.people.length ? people(lang, give.people.length) : w("nobodyGive"), give.people.length > 0 && give.people.every((x) => x.partyType === "staff") && p.tabs.includes("Attendance") ? "Attendance" : "Customers"],
